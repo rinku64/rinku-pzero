@@ -61,7 +61,6 @@ jobs:
         sys:
           - { os: windows-latest, shell: pwsh, name: windows }
           - { os: ubuntu-latest,  shell: bash, name: linux  }
-          - { os: macos-latest,   shell: bash, name: macos  }
     defaults:
       run:
         shell: ${{ matrix.sys.shell }}
@@ -120,13 +119,6 @@ jobs:
         shell: pwsh
         run: |
           Compress-Archive -Path MikuPan/* -DestinationPath MikuPan_${{ matrix.sys.name }}_v${{ github.event.inputs.version }}.zip
-
-      - name: Zip OSX App
-        if: ${{ matrix.sys.os == 'macos-latest' }}
-        working-directory: build/
-        shell: pwsh
-        run: |
-          Get-ChildItem -Path MikuPan/* | Compress-Archive -DestinationPath MikuPan_${{ matrix.sys.name }}_v${{ github.event.inputs.version }}.zip
 
       - name: Zip Ubuntu App
         if: ${{ matrix.sys.os == 'ubuntu-latest' }}

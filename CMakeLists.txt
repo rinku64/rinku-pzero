@@ -13,20 +13,6 @@ endif()
 
 option(BUILD_EU_VERSION "Build the PAL/EU version data and code paths." OFF)
 
-if(ANDROID)
-    set(MIKUPAN_ANDROID_PAGE_SIZE "16384"
-            CACHE STRING "Maximum Android ELF page size for native shared libraries.")
-    set(MIKUPAN_ANDROID_PAGE_SIZE_LINK_FLAGS
-            "-Wl,-z,max-page-size=${MIKUPAN_ANDROID_PAGE_SIZE}")
-    foreach(linker_flag_var
-            CMAKE_EXE_LINKER_FLAGS
-            CMAKE_SHARED_LINKER_FLAGS
-            CMAKE_MODULE_LINKER_FLAGS)
-        set(${linker_flag_var}
-                "${${linker_flag_var}} ${MIKUPAN_ANDROID_PAGE_SIZE_LINK_FLAGS}")
-    endforeach()
-endif()
-
 set(BUILD_SHARED_LIBS OFF)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -46,17 +32,6 @@ include(inipp)
 include(shadercross)
 
 set(MIKUPAN_SOURCES
-        resources/shaders/textured_mesh_lighted.frag
-        resources/shaders/bounding_box.vert
-        resources/shaders/mesh_0x2.vert
-        resources/shaders/mesh_0x12.vert
-        resources/shaders/mesh_0xA.vert
-        resources/shaders/sprite.frag
-        resources/shaders/sprite.vert
-        resources/shaders/untextured_coloured_sprite.frag
-        resources/shaders/untextured_coloured_sprite.vert
-        resources/shaders/normals_debug.geom
-        resources/shaders/normals_debug.frag
         "src/mikupan/io/mikupan_file.cpp"
         "src/mikupan/gameplay/mikupan_first_person.cpp"
         "src/mikupan/gameplay/mikupan_item_icon_hud.cpp"
@@ -265,7 +240,6 @@ set(MIKUPAN_SOURCES
         "sdk/sce/mpeg/libmpeg.cpp"
         "src/graphics/scene/scene_dat.cpp"
         "src/mc/mc.cpp"
-        "src/mc/mc_at.cpp"
         "src/graphics/graph3d/vu_program.cpp"
         "src/mikupan/mikupan_memory.cpp"
         "src/mikupan/av/mikupan_video_decoder.cpp"
@@ -347,21 +321,6 @@ set(MIKUPAN_SOURCES
 # compiled as C++, so it needs the same C-ism relaxations on every compiler. The handful
 # of files below were authored as conforming C++ and are kept OUT of those relaxations.
 set(MIKUPAN_NATIVE_CXX_SOURCES
-        "src/mikupan/av/mikupan_audio_decoder.cpp"
-        "src/mikupan/av/mikupan_audio_decoder_c.cpp"
-        "src/mikupan/av/mikupan_video_decoder.cpp"
-        "src/mikupan/av/mikupan_video_decoder_c.cpp"
-        "src/mikupan/gameplay/mikupan_title_scene.cpp"
-        "src/mikupan/gs/mikupan_gs.cpp"
-        "src/mikupan/gs/mikupan_texture_manager.cpp"
-        "src/mikupan/mikupan_audio_bus.cpp"
-        "src/mikupan/mikupan_config_ini.cpp"
-        "src/mikupan/debug/mikupan_logging.cpp"
-        "src/mikupan/io/mikupan_file.cpp"
-        "src/mikupan/rendering/mikupan_flashlight_dust.cpp"
-        "src/mikupan/ui/mikupan_rml_message_box.cpp"
-        "src/mikupan/ui/mikupan_rml_mode_select.cpp"
-        "src/mikupan/ui/mikupan_ui.cpp"
 )
 set(MIKUPAN_CXX_SOURCES)
 foreach(mikupan_source IN LISTS MIKUPAN_SOURCES)
@@ -446,12 +405,7 @@ add_custom_target(mikupan_version
         COMMENT "Updating MikuPan build version info"
 )
 
-if(ANDROID)
-    add_library(MikuPan SHARED ${MIKUPAN_SOURCES})
-    set_target_properties(MikuPan PROPERTIES OUTPUT_NAME main)
-else()
-    add_executable(MikuPan ${MIKUPAN_SOURCES} ${APP_ICON_RESOURCE_WINDOWS})
-endif()
+add_executable(MikuPan ${MIKUPAN_SOURCES} ${APP_ICON_RESOURCE_WINDOWS})
 add_dependencies(MikuPan mikupan_version)
 add_dependencies(MikuPan mikupan_data_headers)
 add_dependencies(MikuPan compile_shaders)
@@ -494,21 +448,13 @@ if(NOT MSVC)
     target_link_libraries(MikuPan PRIVATE m)
 endif()
 
-if(ANDROID)
-    target_link_libraries(MikuPan PRIVATE log)
-endif()
-
-if(NOT ANDROID)
+add_custom_command(TARGET MikuPan POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/resources $<TARGET_FILE_DIR:MikuPan>/resources
+)
+if(WIN32)
     add_custom_command(TARGET MikuPan POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/resources $<TARGET_FILE_DIR:MikuPan>/resources
+            COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${FFMPEG_ROOT}/bin"
+            $<TARGET_FILE_DIR:MikuPan>
     )
-    if(WIN32)
-        add_custom_command(TARGET MikuPan POST_BUILD
-                COMMAND ${CMAKE_COMMAND} -E copy_directory
-                "${FFMPEG_ROOT}/bin"
-                $<TARGET_FILE_DIR:MikuPan>
-        )
-    endif()
 endif()
-
-include(mikupan_android)

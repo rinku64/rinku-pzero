@@ -1,9 +1,8 @@
 # ---------------------------------------------------------------------------
 # Provide the SDL_shadercross CLI and compile the HLSL shaders to every
 # bytecode format the SDL_GPU backends consume as part of the build:
-#   resources/shaders/spirv/*.spv  - Vulkan
-#   resources/shaders/dxil/*.dxil  - Direct3D 12
-#   resources/shaders/msl/*.msl    - Metal
+#   resources/shaders/spirv/*.spv  - Vulkan (Linux, Windows)
+#   resources/shaders/dxil/*.dxil  - Direct3D 12 (Windows)
 #
 # The SDL_GPU renderer picks the directory matching the active device's
 # shader format at runtime (mikupan_shader.c). This module runs `shadercross`
@@ -16,7 +15,7 @@
 #   - Windows: a prebuilt CLI (plus its runtime DLLs) is committed under
 #     extern/shadercross/windows/. It is NOT built from source there because
 #     its DirectXShaderCompiler dependency does not compile under MinGW/GCC.
-#   - Linux/macOS: no prebuilt downloads are available, so SDL_shadercross is
+#   - Linux: no prebuilt downloads are available, so SDL_shadercross is
 #     compiled from source (vendored DirectXShaderCompiler + SPIRV-Cross) as
 #     an isolated ExternalProject. Everything — sources, build tree, installed
 #     tool — lives under ${CMAKE_BINARY_DIR}/tools/shadercross/ so none of its
@@ -30,19 +29,14 @@
 # to use a specific binary.
 #
 # CI can compile the shader bytecode once on Windows, publish
-# resources/shaders/{spirv,dxil,msl}/ as an artifact, and configure later jobs
+# resources/shaders/{spirv,dxil}/ as an artifact, and configure later jobs
 # with -DMIKUPAN_COMPILE_SHADERS=OFF to reuse that bytecode without building
-# shadercross on Linux/macOS.
+# shadercross on Linux.
 # ---------------------------------------------------------------------------
-
-set(MIKUPAN_COMPILE_SHADERS_DEFAULT ON)
-if(ANDROID)
-    set(MIKUPAN_COMPILE_SHADERS_DEFAULT OFF)
-endif()
 
 option(MIKUPAN_COMPILE_SHADERS
         "Compile HLSL shaders with SDL_shadercross during the build."
-        ${MIKUPAN_COMPILE_SHADERS_DEFAULT})
+        ON)
 
 set(MIKUPAN_HLSL_DIR ${CMAKE_SOURCE_DIR}/resources/shaders/hlsl)
 
@@ -52,13 +46,8 @@ file(GLOB MIKUPAN_HLSL_SHADERS  CONFIGURE_DEPENDS ${MIKUPAN_HLSL_DIR}/*.hlsl)
 file(GLOB MIKUPAN_HLSL_INCLUDES CONFIGURE_DEPENDS ${MIKUPAN_HLSL_DIR}/*.hlsli)
 
 # One "<directory>=<extension>" entry per SDL_GPU shader format the game can
-# load at runtime. Android only consumes SPIR-V through Vulkan, and the shader
-# compiler is a host tool, so Android builds default to checked-in SPIR-V.
-if(ANDROID)
-    set(MIKUPAN_SHADER_FORMATS "spirv=spv")
-else()
-    set(MIKUPAN_SHADER_FORMATS "spirv=spv" "dxil=dxil" "msl=msl")
-endif()
+# load at runtime.
+set(MIKUPAN_SHADER_FORMATS "spirv=spv" "dxil=dxil")
 
 if(NOT MIKUPAN_COMPILE_SHADERS)
     foreach(format ${MIKUPAN_SHADER_FORMATS})
@@ -87,8 +76,6 @@ endif()
 
 if(WIN32)
     set(_shadercross_platform windows)
-elseif(APPLE)
-    set(_shadercross_platform macos)
 else()
     set(_shadercross_platform linux)
 endif()
@@ -113,7 +100,7 @@ if(NOT SHADERCROSS_EXECUTABLE)
             NAMES shadercross
             HINTS ${MIKUPAN_SHADERCROSS_DIR}
             PATHS ENV PATH
-            DOC "Path to the SDL_shadercross CLI used to compile HLSL shaders to SPIR-V/DXIL/MSL."
+            DOC "Path to the SDL_shadercross CLI used to compile HLSL shaders to SPIR-V/DXIL."
     )
 endif()
 
@@ -127,7 +114,7 @@ if(NOT SHADERCROSS_EXECUTABLE)
                 "shadercross not found: HLSL shaders will NOT be recompiled automatically.\n"
                 "  Expected a prebuilt CLI under ${MIKUPAN_SHADERCROSS_DIR}\n"
                 "  or pass -DSHADERCROSS_EXECUTABLE=<path>. The build will use the\n"
-                "  existing resources/shaders/{spirv,dxil,msl}/ files as-is.")
+                "  existing resources/shaders/{spirv,dxil}/ files as-is.")
         # Empty target so add_dependencies(MikuPan compile_shaders) stays valid.
         add_custom_target(compile_shaders)
         return()
@@ -141,11 +128,7 @@ if(NOT SHADERCROSS_EXECUTABLE)
     # <prefix>/lib; give every installed binary an RPATH relative to itself so
     # the tool runs from the install tree without environment setup.
     # (| is converted back to ; by LIST_SEPARATOR.)
-    if(APPLE)
-        set(_shadercross_install_rpath "@loader_path/../lib|@loader_path")
-    else()
-        set(_shadercross_install_rpath "\$ORIGIN/../lib|\$ORIGIN")
-    endif()
+    set(_shadercross_install_rpath "\$ORIGIN/../lib|\$ORIGIN")
 
     # Same SDL_shadercross commit the prebuilt Windows CLI was produced from.
     # SDL3 is NOT vendored by SDL_shadercross: point its find_package(SDL3) at
@@ -178,6 +161,9 @@ if(NOT SHADERCROSS_EXECUTABLE)
                 -DSDLSHADERCROSS_STATIC=ON
                 -DSDLSHADERCROSS_SPIRVCROSS_SHARED=OFF
                 -DSDLSHADERCROSS_INSTALL=ON
+                # The vendored SPIRV-Tools builds with -Werror; GCC 16 emits a
+                # false-positive -Warray-bounds in source/util/timer.h.
+                -DSPIRV_WERROR=OFF
             DEPENDS SDL3-static
             EXCLUDE_FROM_ALL TRUE
     )

@@ -58,7 +58,6 @@ jobs:
         sys:
           - { os: windows-latest, name: windows }
           - { os: ubuntu-latest,  name: linux  }
-          - { os: macos-latest,   name: macos  }
 
     steps:
     - uses: actions/checkout@v4
@@ -115,12 +114,6 @@ jobs:
       shell: pwsh
       run: |
         Compress-Archive -Path MikuPan/* -DestinationPath MikuPan_${{ matrix.sys.name }}_build.zip
-
-    - name: Zip macOS App
-      if: ${{ matrix.sys.os == 'macos-latest' }}
-      working-directory: build
-      run: |
-        zip -r MikuPan_${{ matrix.sys.name }}_build.zip MikuPan/*
 
     - name: Zip Ubuntu App
       if: ${{ matrix.sys.os == 'ubuntu-latest' }}
