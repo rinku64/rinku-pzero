@@ -528,7 +528,7 @@ void SgSortUnitP(void *sgd_top, int pnum)
 
     if (((int64_t) lcp & 0xf) != 0)
     {
-        info_log("SgSortUnitP Data broken. %x", (int64_t) hs);
+        info_log("SgSortUnitP Data broken. %p", (void *)hs);
         return;
     }
 
@@ -613,7 +613,7 @@ void SgSortGroupP(void *sgd_top, int gnum)
 
     if (((int64_t) lcp & 0xf) != 0)
     {
-        info_log("SgSortGroupP Data broken. %x", (int64_t) hs);
+        info_log("SgSortGroupP Data broken. %p", (void *)hs);
         return;
     }
 

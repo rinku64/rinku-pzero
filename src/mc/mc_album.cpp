@@ -11,11 +11,10 @@
 #include "mc/mc_disp.h"
 #include "mc/mc_exec.h"
 #include "mc/mc_main.h"
+#include "mc/mc_code.h"
 
 #include <stdio.h>
 
-#define KEYCODE "BA"
-#define PRODUCT_CODE "SLUS-20388"
 #define ICON_SYS_FILE_SIZE 0x3c4
 #define ICON_OBJ_FILE_SIZE 0xf850
 #define ICON2_OBJ_FILE_SIZE 0x104b0

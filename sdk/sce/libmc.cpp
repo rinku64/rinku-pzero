@@ -91,7 +91,8 @@ int sceMcClose(int fd)
 int sceMcOpen(int port, int slot, const char *name, int mode)
 {
     info_log("MC requested file: %s", name);
-    strncpy(sifParamPath, name, sizeof(sifParamPath));
+    strncpy(sifParamPath, name, sizeof(sifParamPath) - 1);
+    sifParamPath[sizeof(sifParamPath) - 1] = '\0';
     mcRunCmdNo = SCE_MC_FUNC_OPEN;
     retval = sceMcResSucceed;
     return sceMcExecRun;
@@ -107,7 +108,8 @@ int sceMcGetDir(int port, int slot, const char *name, unsigned mode, int maxent,
 
     info_log("MC requested directory %s", name);
 
-    strncpy(sifParamPath, name, sizeof(sifParamPath));
+    strncpy(sifParamPath, name, sizeof(sifParamPath) - 1);
+    sifParamPath[sizeof(sifParamPath) - 1] = '\0';
 
     mcRunCmdNo = SCE_MC_FUNC_GETDIR;
 

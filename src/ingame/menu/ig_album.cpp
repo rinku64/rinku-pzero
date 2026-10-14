@@ -43,7 +43,7 @@ static u_char SealChk();
 #define BASE_ADDRESS 0x84a000
 
 static ALBM_WRK albm_wrk;
-static FLSH_CORE flsh[6];
+static FLSH_CORE flsh[7]; // the original uses flsh[6] (scroll arrow) past its [6] array
 
 void NewgameMenuAlbumInit()
 {
@@ -1537,7 +1537,10 @@ u_char* GetSubjectNameAddr(u_short kind, u_short no, u_short show)
     break;
     }
 
-    // missing return!
+    // The original has no return here. Falling off a non-void function is
+    // undefined behaviour that optimized builds may miscompile, so an
+    // unexpected kind gets the same generic name as kinds 0 and 6.
+    return (u_char *)GetIngameMSGAddr(0x21, 3);
 }
 
 static void IngameAlbumSort()
@@ -2293,7 +2296,7 @@ static void AlbmTrFlsh(short int pos_x, short int pos_y, short int alpha)
     {
         FlashStarYW(&flsh[6], 64, 192, 60, 0xff);
 
-        CLRtoRGB(&rgb, flsh[6].alpha, flsh[6].alpha, flsh[6].alpha); // OOB access!
+        CLRtoRGB(&rgb, flsh[6].alpha, flsh[6].alpha, flsh[6].alpha);
 
         PutSpriteYW(PHT_SCR_TRIANGLE_U, PHT_SCR_TRIANGLE_D, pos_x, pos_y, 0.0f, 0x404040, alpha, 1.0f, 1.0f, 0, 0xff, 1, 0, 0);
     }

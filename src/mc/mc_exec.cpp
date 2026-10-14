@@ -8,6 +8,7 @@
 #include "mc/mc_acs.h"
 #include "mc/mc_icon.h"
 #include "mc/mc_main.h"
+#include "mc/mc_code.h"
 #include "mikupan/mikupan_memory.h"
 #include "outgame/btl_mode/btl_mode.h"
 
@@ -18,14 +19,6 @@
 #define FRAMES_PER_SECOND  (60)
 #define SECONDS_PER_MINUTE (60)
 #define SECONDS_PER_HOUR   (60 * SECONDS_PER_MINUTE)
-
-#ifdef BUILD_EU_VERSION
-#define KEYCODE "BA"
-#define PRODUCT_CODE "SLES-50821"
-#else
-#define KEYCODE "BA"
-#define PRODUCT_CODE "SLUS-20388"
-#endif
 
 #define ICON_SYS_FILE_SIZE 0x3c4
 #define ICON_OBJ_FILE_SIZE 0xf850

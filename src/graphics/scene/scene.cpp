@@ -858,7 +858,10 @@ void SceneScenePrerender()
 
     disp_room = sc->room_no;
 
-    if (disp_room == 0xff && room_addr_tbl[disp_room].near_sgd != 0)
+    /* The original tests room_addr_tbl[0xff].near_sgd here, past the end of
+     * the 64-entry table. On PS2 that read a neighbouring global; on PC it is
+     * arbitrary memory, so a roomless scene could read garbage lights. */
+    if (disp_room == 0xff)
     {
         return;
     }

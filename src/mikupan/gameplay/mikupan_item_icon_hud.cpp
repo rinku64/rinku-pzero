@@ -41,7 +41,6 @@ static int mikupan_item_icon_slots_initialised = 0;
 static int mikupan_finder_healing_icon_previous = 0;
 static int mikupan_finder_healing_icon_direction = 0;
 static int mikupan_finder_healing_icon_timer = 0;
-static int mikupan_finder_healing_counter_snap = 0;
 static int mikupan_healing_item_index_no = 0;
 static constexpr int mikupan_healing_item_no_list[2] = {6, 7};
 static constexpr int mikupan_healing_item_no_size = (int) (sizeof(mikupan_healing_item_no_list) / sizeof(mikupan_healing_item_no_list[0]));
@@ -593,7 +592,7 @@ static int MikuPan_GetSelectedHealingItem(int prefered)
             return prefered;
         }
 
-        prefered = ++prefered % mikupan_healing_item_no_size;
+        prefered = (prefered + 1) % mikupan_healing_item_no_size;
     }
 
     return -1;
@@ -778,7 +777,10 @@ void MikuPan_DrawHealingItemHudIcon(short int pos_x, short int pos_y,
 
     if (DPAD_RIGHT_PRESSED() == 1)
     {
-        if (poss_item[item_no] > 0)
+        /* Quick-heal shortcut: don't spend an item when there is nothing to
+         * heal. The menu path keeps the original behaviour (ItemUse always
+         * consumes the item, which can also clear a condition at full HP). */
+        if (poss_item[item_no] > 0 && (plyr_wrk.hp < 500 || plyr_wrk.cond != 0))
         {
             ItemUse(item_no);
         }

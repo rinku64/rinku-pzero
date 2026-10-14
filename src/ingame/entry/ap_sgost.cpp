@@ -264,7 +264,7 @@ int SettleGhostLoadTwoSize()
 
 void SettleGhostBattleSet()
 {
-    sceVu0FVECTOR pos;
+    sceVu0FVECTOR pos = {}; // w was never set (stack garbage on PS2)
 
     ene_wrk[0].dat_no = sgst_wrk.sg_no;
     ene_wrk[0].sta = 0x2;

@@ -273,7 +273,7 @@ int GuardGhostAppear()
 void GuardGhostBattleSet(int room_no)
 {
     int dat_no;
-    sceVu0FVECTOR pos;
+    sceVu0FVECTOR pos = {}; // w was never set (stack garbage on PS2)
 
     dat_no = ingame_wrk.msn_no - 3;
 

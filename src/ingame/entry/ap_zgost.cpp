@@ -27,14 +27,6 @@
 
 ZHOUR_WRK zh_wrk = {0};
 
-#ifdef BUILD_EU_VERSION
-#define TYPE_8_MDL_FILE_NO_OFFSET 47
-#define TYPE_9_MDL_FILE_NO_OFFSET 115
-#else
-#define TYPE_8_MDL_FILE_NO_OFFSET 31
-#define TYPE_9_MDL_FILE_NO_OFFSET 99
-#endif
-
 int ZeroHourAppearMain()
 {
     sceVu0FVECTOR tv;
@@ -211,11 +203,11 @@ void ZeroHourDataBackUp()
             {
                 if (mld->addr == ANIM_MODEL_TYPE_8_ADDRESS_0)
                 {
-                    zh_wrk.zh_mdl_bak[0] = mld->file_no - TYPE_8_MDL_FILE_NO_OFFSET;
+                    zh_wrk.zh_mdl_bak[0] = mld->file_no - M000_MIKU_MDL;
                 }
                 else if (mld->addr == ANIM_MODEL_TYPE_8_ADDRESS_1)
                 {
-                    zh_wrk.zh_mdl_bak[1] = mld->file_no - TYPE_8_MDL_FILE_NO_OFFSET;
+                    zh_wrk.zh_mdl_bak[1] = mld->file_no - M000_MIKU_MDL;
                 }
             }
             else if (mld->file_type == 9)
@@ -223,14 +215,14 @@ void ZeroHourDataBackUp()
                 if (mld->addr == ANIM_MODEL_TYPE_9_ADDRESS_0)
                 {
                     zh_wrk.zh_mmt_bak[0] = mld->tmp_no;
-                    zh_wrk.zh_mot_bak[0] = mld->file_no - TYPE_9_MDL_FILE_NO_OFFSET;
+                    zh_wrk.zh_mot_bak[0] = mld->file_no - M000_MIKU_ANM;
 
                     motReleaseAniMdlBuf(zh_wrk.zh_mot_bak[0], (u_int *)ANIM_MODEL_TYPE_9_ADDRESS_0);
                 }
                 else if (mld->addr == ANIM_MODEL_TYPE_9_ADDRESS_1)
                 {
                     zh_wrk.zh_mmt_bak[1] = mld->tmp_no;
-                    zh_wrk.zh_mot_bak[1] = mld->file_no - TYPE_9_MDL_FILE_NO_OFFSET;
+                    zh_wrk.zh_mot_bak[1] = mld->file_no - M000_MIKU_ANM;
 
                     motReleaseAniMdlBuf(zh_wrk.zh_mot_bak[1], (u_int *)ANIM_MODEL_TYPE_9_ADDRESS_1);
                 }

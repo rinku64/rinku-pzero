@@ -1094,17 +1094,13 @@ void FActExecOccur(FURN_ACT_WRK *fawp, void *point)
             pointer += 2;
         break;
         case 27:
-        {
-            float* blood_drop_pos;
-
-            blood_drop_pos =
-                (float*)((u_char*)map_item_dat + fawp->furn_id * 16 + 0x4d0);
-
-            SetRDBloodDrop(blood_drop_pos, pointer[1], fawp->furn_id);
+            /* The PS2 build addressed special_furn_pos relative to
+             * map_item_dat (they were adjacent in EE memory). On PC that
+             * offset lands outside map_item_dat, so index the table itself. */
+            SetRDBloodDrop(special_furn_pos[fawp->furn_id - 318], pointer[1], fawp->furn_id);
 
             pointer += 2;
-            break;
-        }
+        break;
         case 11:
             motPlyrActReq(pointer[1], &fawp->pos, *(u_short *)(pointer + 2));
 

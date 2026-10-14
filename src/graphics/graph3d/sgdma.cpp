@@ -437,7 +437,7 @@ void RebuildTRI2Files(u_int *prim)
 
     if (next_pointer - (int64_t)start_vif_code < tsize * 0x2000 + 0x180)
     {
-        info_log("Not Enough Memory %lld %d", next_pointer - (int64_t)start_vif_code, tsize * 0x2000 + 0x180);
+        info_log("Not Enough Memory %lld %d", (long long)(next_pointer - (int64_t)start_vif_code), tsize * 0x2000 + 0x180);
         return;
     }
 

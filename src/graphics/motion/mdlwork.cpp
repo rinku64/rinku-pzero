@@ -191,7 +191,7 @@ void SortUnitRefCoordP(void *sgd_top, SgCOORDUNIT *coordp, int pnum)
 
     if (((int64_t)coordp % 16)) // checking alignment? coordp->matrix is a sceVu0FMATRIX and should be 16 aligned!
     {
-        info_log("SgSortUnitP Data broken. %x", (int64_t)sgd_top);
+        info_log("SgSortUnitP Data broken. %p", (void *)sgd_top);
         return;
     }
 

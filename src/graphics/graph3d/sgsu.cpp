@@ -1346,7 +1346,7 @@ void SgSortUnit(void *sgd_top, int pnum)
 
     if (((u_int) lcp & 0xf) != 0)
     {
-        info_log("SgSortUnit Data broken. %x lcp %x", sgd_top, lcp);
+        info_log("SgSortUnit Data broken. %p lcp %p", (void *)sgd_top, (void *)lcp);
         return;
     }
 
