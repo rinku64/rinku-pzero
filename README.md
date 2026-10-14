@@ -1,171 +1,155 @@
-# What is MikuPan?
-MikuPan is an in progress port of Fatal Frame 1 PS2 to PC running natively, no emulation. Still very early work.
+# rinku-pzero
 
+**Native Linux port of Fatal Frame / Project Zero (PS2 PAL)**
 
-![logo](resources/mikupan.png)
+Play the first *Fatal Frame* (also called *Project Zero*) straight on your computer. No emulator needed.
 
-[![Discord](https://badgen.net/badge/icon/discord?icon=discord&label)](https://discord.gg/Ap4Sfcmwd9)
-![Downloads](https://img.shields.io/github/downloads/Mikompilation/MikuPan/total)
+> **Please read first**
+> - This is an unofficial fan project. It is not made, approved or supported by Koei Tecmo, the owner of the game.
+> - **The game is not included.** You need your own copy of the game. This project only gives you the program that runs it.
+> - Everything here is free to use and share under the AGPL-3.0 license (see [License](#license)).
 
-# Build
-For now, building in `debug` is highly recommended due to issues related to the `release` build. The build process was made to automatically fetch all required dependencies of the project.
+Other languages: [Español](README.es.md)
 
-## CMake presets
-Use the CMake presets to switch between the NTSC-U and PAL/EU builds without
-editing cache variables manually. The default presets target NTSC-U game data;
-the `*-eu` presets set `BUILD_EU_VERSION=ON` and target PAL/EU game data.
+---
 
-```powershell
-cmake --preset debug
-cmake --build --preset debug
+## What is this?
 
-cmake --preset debug-eu
-cmake --build --preset debug-eu
-```
+*Fatal Frame* came out on the PlayStation 2 in 2001. This project lets it run on a normal computer, as a normal program, in a normal window.
 
-Available native presets are `debug`, `debug-eu`, `release`, `release-eu`,
-`relwithdebinfo`, and `relwithdebinfo-eu`.
+It is built on top of two other projects. Without them it would not exist:
 
-## Assets
-You need to copy the files `IMG_HD.BIN` and `IMG_BD.BIN` from the matching Fatal Frame ISO to the folder containing the `MikuPan` executable.
+- **Himuro** rebuilt the game's code so it can be read and reused.
+- **MikuPan** used that code to make the game run on a PC.
 
-Use the NTSC-U (USA) ISO with the default presets, or the PAL (EU) ISO with an `*-eu` preset. NTSC-J (Japan) ISOs will *NOT* work.
-The executable will be located at `{CMake-Build-Directory}/MikuPan`.
+This version, **rinku-pzero**, is a copy (a "fork") of MikuPan with some improvements and fixes added by rinku. The full list of what was added is in [CHANGES.md](CHANGES.md). The full list of thanks is in [CREDITS.md](CREDITS.md).
 
+## What works today
 
-![logo](extern/required-files.png)
+| | |
+|---|---|
+| European game (PAL, code **SLES-50821**) | Tested and playable |
+| US game (NTSC-U) | Not tested by us. It may work, but we cannot promise it |
+| Japanese game | Does **not** work |
+| Linux | Tested |
+| Windows | Kept from MikuPan, but **not tested by us** |
+| macOS and Android | Removed from this version |
 
-## Windows
-You need either `MinGW` or `Cygwin` with `gcc` and `CMake` in order to build `MikuPan`. `MSVC` with *CMake* will *ALSO* work. 
+So far this has been tested on one computer: an Arch-based Linux, an NVIDIA graphics card, the Wayland desktop, and a Nintendo Switch Pro controller with a cable. On other setups it may need small changes.
 
-## Linux
-`GCC` and `CMake` required to build `MikuPan`.
+---
 
-## macOS
-macOS is not officially supported: the maintainers have no Apple hardware to
-actively test on, so it may break between releases. It has been verified to
-build and run on Apple Silicon by contributors. Building needs the Xcode Command Line Tools
-(`xcode-select --install`) plus `cmake`, `ninja` and `git` from Homebrew:
+## How to install and play
+
+There are four steps. The slow part is step 3, and you only do it once.
+
+### Step 1 — Get your game files
+
+You need these items from **your own copy** of the European disc (a disc image file ending in `.iso`):
+
+- `IMG_HD.BIN`
+- `IMG_BD.BIN`
+- the folders `MOVIE`, `MOVIE2` and `MOVIE5` (the video scenes)
+
+Put them together in one folder, for example `~/Games/fatal-frame-data/`. They need about 2.7 GB of space.
+
+How to take them out of the disc image:
+
+- With any program that opens `.iso` files, such as 7-Zip, copy those items into your folder.
+- Or, on Linux, open a terminal inside your folder and run:
 
 ```sh
-brew install cmake ninja git
-cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
-cmake --build build
+bsdtar -xf "/path/to/your-game.iso" IMG_HD.BIN IMG_BD.BIN MOVIE MOVIE2 MOVIE5
 ```
 
-SDL3, FFmpeg and SDL_shadercross are fetched and compiled from source during the
-build; the first configure/build is slow because shadercross includes
-DirectXShaderCompiler. The renderer uses the Metal backend of SDL_GPU, so no
-Vulkan/MoltenVK install is needed. The result is a bare `build/MikuPan/MikuPan`
-executable rather than a `.app` bundle.
+If the `MOVIE` folders are missing, the game still starts, but the video scenes are skipped without any warning.
 
-## Android
-Android builds use the NDK CMake toolchain and produce a debug-signed APK with
-the `MikuPan-apk` target. Requirements: Android SDK 35 or newer, Android NDK
-r28c or newer, Java JDK, Ninja, and a `zip` executable.
+### Step 2 — Install the tools you need
 
-Android FFmpeg is consumed as prebuilt shared libraries. The preferred layout is
-a merged `libffmpeg.so` for each ABI:
+You need a C/C++ compiler (GCC), CMake (version 3.28 or newer), Ninja and git. You also need the driver for your graphics card with Vulkan support. The build downloads the other libraries it needs, so you need an internet connection.
 
-```text
-extern/ffmpeg/android/arm64-v8a/include
-extern/ffmpeg/android/arm64-v8a/lib/libffmpeg.so
+On Arch-based Linux (the one we tested):
+
+```sh
+sudo pacman -S base-devel cmake ninja git
 ```
 
-The library may also live directly in the ABI folder:
+On other Linux systems, install the same things with your own package manager. If something is missing, the build stops and tells you what it needs.
 
-```text
-extern/ffmpeg/android/arm64-v8a/include
-extern/ffmpeg/android/arm64-v8a/libffmpeg.so
+### Step 3 — Build the game
+
+Open a terminal and run these lines one by one:
+
+```sh
+git clone https://github.com/rinku64/rinku-pzero.git
+cd rinku-pzero
+cmake --preset relwithdebinfo-eu
+cmake --build --preset relwithdebinfo-eu
 ```
 
-The legacy local folder name is also supported:
+- The first build is slow (about 10 minutes or more), because it also builds the tool that prepares the graphics effects. After that, it is much faster.
+- `eu` means the European game. This is the version we tested.
+- Please use this preset. A "debug" build is too slow, and the game feels like slow motion.
 
-```text
-extern/ffmpeg/include
-extern/ffmpeg-android/arm64-v8a/libffmpeg.so
+### Step 4 — Play
+
+```sh
+./cmake-build-relwithdebinfo-eu/MikuPan/MikuPan
 ```
 
-Split FFmpeg libraries are also supported:
+The first time, a window asks for the folder with your game files. Choose the one from step 1. The game remembers it.
 
-```text
-extern/ffmpeg/android/arm64-v8a/include
-extern/ffmpeg/android/arm64-v8a/lib/libavcodec.so
-extern/ffmpeg/android/arm64-v8a/lib/libavformat.so
-extern/ffmpeg/android/arm64-v8a/lib/libavutil.so
-extern/ffmpeg/android/arm64-v8a/lib/libswscale.so
-extern/ffmpeg/android/arm64-v8a/lib/libswresample.so
+If your laptop has two graphics cards (for example Intel and NVIDIA), you can write `prime-run` in front of the command to use the stronger one.
+
+---
+
+## While you play
+
+- Press **F1** to open the settings menu. There you can change the picture, the sound and the controls.
+- To keep your changes, choose **Settings → Save Configuration**.
+- You can play with keyboard and mouse, or with a game controller. You can change the buttons in **Settings → Input**.
+
+### Options added by this version
+
+All three are **on by default**, and you can turn each one off.
+
+| Option | Where | What it does |
+|---|---|---|
+| Pause When Unfocused | Settings → Display | The game pauses and goes quiet when you click on another window |
+| 4:3 TV Aspect (original) | Settings → Display | Shows the picture at 4:3, the way the game looked on a TV |
+| Original PS2 menus | Settings → Theme | Uses the game's own menus, exactly like the PlayStation 2. Save the configuration and restart the game to apply it |
+
+### Where your things are saved
+
+Your settings, your saved games and your screenshots are in this folder:
+
+```
+~/.local/share/Mikompilation/MikuPan/
 ```
 
-The default root is `extern/ffmpeg/android`. Set
-`MIKUPAN_ANDROID_FFMPEG_ROOT` if your FFmpeg Android package lives somewhere
-else. The root must contain ABI folders such as `arm64-v8a`.
+Copy that folder now and then if you want a backup of your saved games.
 
-If your headers are not under the ABI folder, set
-`MIKUPAN_ANDROID_FFMPEG_INCLUDE_DIR` to the directory that contains
-`libavcodec/avcodec.h`.
+### Small problems and quick fixes
 
-For a single merged library in a custom location, set
-`MIKUPAN_ANDROID_FFMPEG_LIBRARY` directly to `libffmpeg.so`.
+- **The A and B buttons feel swapped** on a Nintendo-style controller. Change them in Settings → Input → Controller Mapping.
+- **The game feels like slow motion.** You are probably using a "debug" build. Build again with the `relwithdebinfo-eu` preset from step 3.
+- **The game closed by itself.** Start it again. If it keeps happening, please report it and include the last lines that the game printed in the terminal.
 
-All native Android shared libraries must be compatible with 16 KB page-size
-devices. MikuPan's Android build passes `-Wl,-z,max-page-size=16384` for
-libraries it links locally, including SDL3. Prebuilt FFmpeg `.so` files must be
-built with the same linker flag before they are packaged into the APK.
+---
 
-Example arm64 build:
+## License
 
-```powershell
-$env:ANDROID_HOME="C:\Users\willi\AppData\Local\Android\Sdk"
-$env:ANDROID_NDK_HOME="$env:ANDROID_HOME\ndk\27.0.12077973"
+This project is free software under the **GNU Affero General Public License, version 3** (AGPL-3.0). The full text is in the file [LICENSE](LICENSE). In short: you can use it, study it, change it and share it, as long as you keep the same license and say what you changed.
 
-$ninja="$env:ANDROID_HOME\cmake\3.22.1\bin\ninja.exe"
-$bash="C:\msys64\usr\bin\bash.exe"
-$make="C:\msys64\usr\bin\make.exe"
-$zip="C:\msys64\usr\bin\zip.exe"
+Some parts come from other projects that have their own licenses. See [CREDITS.md](CREDITS.md).
 
-$buildTools="$env:ANDROID_HOME\build-tools\37.0.0"
-$jbr="C:\Program Files\Android\Android Studio\jbr\bin"
+*Fatal Frame* and *Project Zero* are trademarks of their owners. They are used here only to say which game this works with.
 
-cmake -S . -B cmake-build-android-arm64 -G Ninja `                
-   -DCMAKE_MAKE_PROGRAM="$ninja" `
-   -DBASH_EXECUTABLE="$bash" `
-   -DMAKE_EXECUTABLE="$make" `
-   -DCMAKE_TOOLCHAIN_FILE="$env:ANDROID_NDK_HOME\build\cmake\android.toolchain.cmake" `
-   -DSDL_ANDROID_HOME="$env:ANDROID_HOME" `
-   -DANDROID_ABI=arm64-v8a `
-   -DANDROID_PLATFORM=android-21 `
-   -DANDROID_STL=c++_static `
-   -DCMAKE_BUILD_TYPE=Release
+---
 
-cmake --build cmake-build-android-arm64 --target MikuPan-apk
-```
+## For developers
 
-The APK is written to `cmake-build-android-arm64/MikuPan.apk`. You can also use
-`install-MikuPan`, `start-MikuPan`, and `uninstall-MikuPan` targets when `adb` is
-available. Set `-DMIKUPAN_ANDROID_APK=OFF` if you only want the Android native
-`libmain.so` build.
-
-The packaging automatically bundles the NDK's `libc++_shared.so` into
-`lib/<abi>/` whenever it is needed — either because `-DANDROID_STL=c++_shared`
-was used, or because a prebuilt library being packaged (such as FFmpeg) was
-itself built against the shared C++ runtime. This prevents the app from crashing
-on launch with "library libc++_shared.so not found". With `c++_static` and
-prebuilt libraries that do not link the shared runtime, it is not bundled.
-
-The APK packages MikuPan's own `resources/` directory. The Fatal Frame data is
-not packaged; after installing, copy the required files to the app data folder:
-
-```powershell
-adb shell mkdir -p /sdcard/Android/data/io.github.mikompilation.mikupan/files
-adb push IMG_HD.BIN /sdcard/Android/data/io.github.mikompilation.mikupan/files/IMG_HD.BIN
-adb push IMG_BD.BIN /sdcard/Android/data/io.github.mikompilation.mikupan/files/IMG_BD.BIN
-```
-
-On Android 11 and newer, normal file managers usually cannot write to
-`/sdcard/Android/data/...`. For a user-managed folder, put the files somewhere
-like `Documents/MikuPan`, then use MikuPan's in-game folder picker to grant
-access to that folder.
-
-# Special Thanks
-Thank you to prinsep for making the logo!
+- The game's own code (`src/ingame`, `src/graphics`, `src/outgame`, `src/data*`) comes from the Himuro decompilation, which matches the original PlayStation 2 program.
+- The PC part (`src/mikupan`, `sdk/`) replaces the PlayStation 2 hardware with SDL3, Vulkan (through SDL_GPU) and FFmpeg for the videos.
+- The presets without `-eu` (for example `relwithdebinfo`) build for the US game. We have not tested them.
+- Every change made by this version is listed in [CHANGES.md](CHANGES.md), together with the commit that contains it.
