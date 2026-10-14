@@ -1,0 +1,4 @@
+URW Chancery L Medium Italic U.ttf: "URW Chancery L" by (URW)++ Design &
+Development (1999), from the GPL-licensed URW core 35 fonts released through
+Ghostscript (Cyrillic glyphs by Valek Filippov). Distributed under the GNU GPL
+with the usual font exception; it replaced a commercial Zapf Chancery file.

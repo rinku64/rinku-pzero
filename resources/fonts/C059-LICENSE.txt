@@ -1,0 +1,14 @@
+The font and related files in this directory are distributed under the
+GNU AFFERO GENERAL PUBLIC LICENSE Version 3 (see the file COPYING), with
+the following exemption:
+
+As a special exception, permission is granted to include these font
+programs in a Postscript or PDF file that consists of a document that
+contains text to be displayed or printed using this font, regardless
+of the conditions or license applying to the document itself.
+
+
+C059-Roman.ttf: URW++ "C059" (Century Schoolbook clone) from
+https://github.com/ArtifexSoftware/urw-base35-fonts, converted from the
+upstream OTF to TrueType outlines (fontTools cu2qu) so that ImGui can load it.
+The AGPL v3 text is the LICENSE file at the root of this project.
