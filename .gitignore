@@ -33,3 +33,16 @@ cmake-build-android-*/
 /resources/shaders/spirv
 /resources/shaders/msl
 /resources/shaders/dxil
+
+# Game data and personal files: never commit these.
+# The game is copyrighted and must come from each person's own copy.
+IMG_*.BIN
+img_*.bin
+MOVIE*/
+*.PSS
+*.pss
+*.iso
+*.ISO
+/mikupan.ini
+BASLES-*/
+*.log
