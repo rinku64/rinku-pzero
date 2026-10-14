@@ -18,7 +18,6 @@ static GLuint g_shadow_depth = 0;
 static int    g_shadow_init = 0;
 static GLenum g_shadow_fbo_status = 0;
 static int    g_shadow_enabled = 1;
-static GLint  g_shadow_saved_fbo      = 0;
 static int    g_shadow_saved_viewport[4] = {0};
 static mat4   g_shadow_saved_world_view;
 static mat4   g_shadow_saved_projection;

@@ -4,10 +4,6 @@
 #include "spdlog/sinks/stdout_color_sinks.h"
 #include "spdlog/spdlog.h"
 
-#ifdef __ANDROID__
-#include "spdlog/sinks/android_sink.h"
-#endif
-
 #include <array>
 #include <algorithm>
 #include <cstdarg>
@@ -75,12 +71,7 @@ std::shared_ptr<spdlog::logger> CreateLogger()
 {
     std::vector<spdlog::sink_ptr> sinks;
 
-#ifdef __ANDROID__
-    sinks.emplace_back(std::make_shared<spdlog::sinks::android_sink_mt>(
-        kLoggerName));
-#else
     sinks.emplace_back(std::make_shared<spdlog::sinks::stdout_color_sink_mt>());
-#endif
 
     auto logger = std::make_shared<spdlog::logger>(
         kLoggerName, sinks.begin(), sinks.end());

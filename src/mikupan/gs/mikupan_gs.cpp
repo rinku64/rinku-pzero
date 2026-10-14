@@ -545,7 +545,7 @@ void MIKUPAN_OPTIMIZE_O3 GS::GSHelper::DownloadImagePSMT4(unsigned char* outbuf,
             outbuf[dst_addr + 0x02] = mem_[p + 0x02];
 
             /* Keep alpha_reg as int: -1 is the "use CLUT alpha" sentinel, and
-             * plain char is unsigned on Android/ARM. */
+             * plain char is unsigned on ARM. */
             if (alpha_reg >= 0)
             {
                 outbuf[dst_addr + 0x03] = alpha_reg;

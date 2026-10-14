@@ -5,13 +5,6 @@
 
 #define VDBG(fmt, ...) info_log("[VIDEO] " fmt, ##__VA_ARGS__)
 
-static std::string ff_err2str(int err)
-{
-    char buf[AV_ERROR_MAX_STRING_SIZE] = {0};
-    av_strerror(err, buf, sizeof(buf));
-    return std::string(buf);
-}
-
 static double ts_to_sec(int64_t ts, AVRational tb, double fallback)
 {
     if (ts == AV_NOPTS_VALUE)

@@ -81,7 +81,6 @@ typedef struct
 static const MikuPan_ShaderFormatInfo kShaderFormats[] = {
     {SDL_GPU_SHADERFORMAT_SPIRV, "spirv", ".spv", "main"},
     {SDL_GPU_SHADERFORMAT_DXIL, "dxil", ".dxil", "main"},
-    {SDL_GPU_SHADERFORMAT_MSL, "msl", ".msl", "main0"},
 };
 
 static const MikuPan_ShaderFormatInfo *PickShaderFormat(void)

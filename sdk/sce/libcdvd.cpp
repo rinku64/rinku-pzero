@@ -19,10 +19,8 @@ typedef struct {
 static MikuPanCdFile cd_files[MIKUPAN_CD_MAX_FILES];
 static u_int cd_next_file_lsn = MIKUPAN_CD_FILE_LSN_BASE;
 static int cd_last_error;
-/* Opened through SDL_IOFromFile so the emulated CD can read paths that are not
- * plain filesystem paths -- notably Android content:// URIs and assets:// asset
- * paths. stdio fopen() cannot open those, which previously made every sceCdRead
- * fail on Android and hung ICdvdInitOnce in its load-retry loop. */
+/* Opened through SDL_IOFromFile (UTF-8 paths on every platform, unlike stdio
+ * fopen() on Windows). */
 static SDL_IOStream* cd_stream_file;
 
 static u_char DecToBcd(u_char dec)

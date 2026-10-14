@@ -52,8 +52,6 @@ static int IsRealAudioDriver(const char* drv)
         || SDL_strcasecmp(drv, "alsa") == 0
         || SDL_strcasecmp(drv, "jack") == 0
         || SDL_strcasecmp(drv, "sndio") == 0;
-#elif defined(__APPLE__)
-    return SDL_strcasecmp(drv, "coreaudio") == 0;
 #else
     return SDL_strcasecmp(drv, "dummy") != 0
         && SDL_strcasecmp(drv, "disk") != 0;

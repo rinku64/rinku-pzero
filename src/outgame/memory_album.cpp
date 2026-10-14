@@ -708,7 +708,6 @@ char NmlPadInTopPage()
                             case 0:
                             if (dm_albm.csr[0] < dm_albm.pht_max[0])
                             {
-                            LAB_0010515c:
                                 SeStartFix(SE_CLIC, 0, 0x1000, 0x1000, 0);
                                 ReqPhotoExpand();
                                 dm_albm.mode = 1;
