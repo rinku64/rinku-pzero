@@ -129,6 +129,13 @@ Your settings, your saved games and your screenshots are in this folder:
 
 Copy that folder now and then if you want a backup of your saved games.
 
+### Optional helper scripts (Linux)
+
+In the folder `scripts/linux/`:
+
+- `fatal-frame.sh` starts the game and keeps a log of each run (in `~/.local/state/rinku-pzero/`). If the game closes by itself, it also writes a short crash report there. If you have two graphics cards and `prime-run`, it uses the stronger one.
+- `install-desktop-entry.sh` adds the game to your application menu, with an icon. It needs ImageMagick.
+
 ### Small problems and quick fixes
 
 - **The A and B buttons feel swapped** on a Nintendo-style controller. Change them in Settings → Input → Controller Mapping.

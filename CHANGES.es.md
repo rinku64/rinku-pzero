@@ -90,6 +90,7 @@ Revisamos el código y lo comparamos con el juego original de PlayStation 2, lí
 - **Solo Linux y Windows.** Quitamos Android, macOS y los sistemas gráficos extra. Son 172 archivos y unas 39 000 líneas. Windows sigue en el código, pero **no lo hemos probado**.
 - **Los archivos de compilación están más ordenados.** Algunos archivos de código estaban listados dos veces. Ahora cada uno aparece una sola vez.
 - **Una fuente libre.** Los menús usaban una fuente que no se podía compartir libremente. Ahora usan **C059**, que sí. El texto propio del juego no se ve afectado.
+- **Scripts de ayuda** (`scripts/linux/`). Uno inicia el juego, guarda el registro de las dos últimas veces y escribe un informe si el juego se cierra solo. El otro pone el juego en el menú de aplicaciones, con un icono.
 - **Limpieza.** Quitamos restos de código de Android y macOS, funciones sin uso y algunas variables sin uso.
 - **Código más seguro en compilaciones optimizadas.** Un punto leía números de una forma que una compilación optimizada tiene permiso para romper. Lo reescribimos de forma segura.
 

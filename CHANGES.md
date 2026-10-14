@@ -90,6 +90,7 @@ We went through the code and compared it with the original PlayStation 2 game, l
 - **Only Linux and Windows.** We removed Android, macOS and the extra graphics systems. That is 172 files and about 39,000 lines. Windows is still in the code, but we have **not tested** it.
 - **The build files are tidier.** Some source files were listed twice. Now each one appears once.
 - **A free font.** The menus used a font that could not be shared freely. They now use **C059**, which can. The game's own text is not affected.
+- **Helper scripts** (`scripts/linux/`). One starts the game, keeps the log of the last two runs and writes a crash report if the game closes by itself. The other adds the game to the application menu, with an icon.
 - **Cleanup.** We removed leftover Android and macOS code, unused functions and a few unused variables.
 - **Safer code for optimized builds.** One place read numbers in a way that an optimized build is allowed to break. We rewrote it in a safe way.
 

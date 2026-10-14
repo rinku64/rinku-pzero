@@ -129,6 +129,13 @@ Tus ajustes, tus partidas guardadas y tus capturas de pantalla están en esta ca
 
 Copia esa carpeta de vez en cuando si quieres una copia de seguridad de tus partidas.
 
+### Scripts de ayuda opcionales (Linux)
+
+En la carpeta `scripts/linux/`:
+
+- `fatal-frame.sh` inicia el juego y guarda un registro de cada vez que lo abres (en `~/.local/state/rinku-pzero/`). Si el juego se cierra solo, también escribe ahí un informe corto del cierre. Si tienes dos tarjetas gráficas y `prime-run`, usa la más potente.
+- `install-desktop-entry.sh` pone el juego en el menú de aplicaciones, con un icono. Necesita ImageMagick.
+
 ### Problemas pequeños y soluciones rápidas
 
 - **Los botones A y B parecen cambiados** en un mando de estilo Nintendo. Cámbialos en Settings → Input → Controller Mapping.
