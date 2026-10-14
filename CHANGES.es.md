@@ -139,5 +139,6 @@ git diff ec204d7..HEAD
 | `b54a6fe` | Los arreglos de errores de la sección 4 |
 | `86bfede` | Quita restos de código de Android/macOS y código sin uso |
 | `98958f0` | Las opciones y mejoras de las secciones 1, 2 y 3 |
+| `4958d61` | Añade los scripts de ayuda para Linux |
 
-En total: 244 archivos cambiados, 555 líneas añadidas y unas 40 200 quitadas. La mayoría de las líneas quitadas son los archivos de Android y macOS.
+En total: 246 archivos cambiados, 683 líneas añadidas y unas 40 200 quitadas. La mayoría de las líneas quitadas son los archivos de Android y macOS.
