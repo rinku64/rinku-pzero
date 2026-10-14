@@ -480,12 +480,18 @@ void MikuPan_LegacyMouseBeginFrame(void)
     mouse_x *= (float)pixel_width / (float)window_width;
     mouse_y *= (float)pixel_height / (float)window_height;
 
+    /* With TV aspect the frame is shown narrowed horizontally; undo that in a
+     * virtual window where PS2 pixels are square again. */
+    const float pixel_aspect = MikuPan_GetDisplayPixelAspect();
+    mouse_x /= pixel_aspect;
+
     float viewport_x = 0.0f;
     float viewport_y = 0.0f;
     float viewport_width = 0.0f;
     float viewport_height = 0.0f;
     float viewport_scale = 1.0f;
-    MikuPan_GetPS2Viewport(pixel_width, pixel_height, &viewport_x, &viewport_y,
+    MikuPan_GetPS2Viewport((int)((float)pixel_width / pixel_aspect), pixel_height,
+                           &viewport_x, &viewport_y,
                            &viewport_width, &viewport_height, &viewport_scale);
     if (viewport_scale <= 0.0f)
     {
@@ -633,20 +639,6 @@ static const char *MikuPan_ControllerNameForId(SDL_JoystickID id)
 {
     const char *name = SDL_GetGamepadNameForID(id);
     return (name != NULL && name[0] != '\0') ? name : MikuPan_Translate("<unknown controller>");
-}
-
-static int MikuPan_ControllerFindGamepadIndex(SDL_JoystickID *ids, int count,
-                                              SDL_JoystickID id)
-{
-    for (int i = 0; i < count; i++)
-    {
-        if (ids[i] == id)
-        {
-            return i;
-        }
-    }
-
-    return -1;
 }
 
 void MikuPan_ControllerDrawDeviceSelectorUi(void)
@@ -1233,8 +1225,6 @@ static void MikuPan_ApplySpecialActions(int *pressed_buttons,
     }
     else
     {
-        const int camera_down =
-            down[MIKUPAN_SPECIAL_ACTION_RAISE_CAMERA];
         if (activated[MIKUPAN_SPECIAL_ACTION_RAISE_CAMERA])
         {
             camera_hold_engaged = 1;

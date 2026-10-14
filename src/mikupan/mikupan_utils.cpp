@@ -1,8 +1,10 @@
 #include "mikupan_utils.h"
 
 #include "main/glob.h"
+#include "mikupan/mikupan_config.h"
 
 #include <cmath>
+#include <cstring>
 #include <stdlib.h>
 
 void MikuPan_ConvertPs2ScreenCoordToNDCMaintainAspectRatio(float *out,
@@ -120,6 +122,25 @@ void MikuPan_GetPS2Viewport(int width, int height, float *vx, float *vy,
     *vy = ((float) height - *vh) * 0.5f;
 }
 
+float MikuPan_GetDisplayPixelAspect(void)
+{
+    /* A PS2 on a TV shows the 640x448 frame at 4:3, so each pixel is
+     * (4/3) / (640/448) = 0.9333 as wide as it is tall. */
+    return mikupan_configuration.renderer.tv_aspect
+               ? (4.0f / 3.0f) / (PS2_RESOLUTION_X_FLOAT / PS2_RESOLUTION_Y_FLOAT)
+               : 1.0f;
+}
+
+/* The packets mark "repeat the vertex two back" by storing the integer 1 in
+ * a float slot. Read the bits with memcpy: casting the pointer breaks strict
+ * aliasing, which -O2 is allowed to miscompile. */
+static int MikuPan_IsRepeatMarker(const float *value)
+{
+    int bits;
+    memcpy(&bits, value, sizeof(bits));
+    return bits == 1;
+}
+
 void MikuPan_FixUV(float *uv, int num)
 {
     typedef struct
@@ -132,7 +153,7 @@ void MikuPan_FixUV(float *uv, int num)
 
     for (int i = 2; i < num; i++)
     {
-        if (*((int *) &uvf[i].v) == 1)
+        if (MikuPan_IsRepeatMarker(&uvf[i].v))
         {
             uvf[i].v = uvf[i - 2].v;
         }
@@ -152,7 +173,7 @@ void MikuPan_FixColors(float *color_buf, int num)
 
     for (int i = 2; i < num; i++)
     {
-        if (*((int *) &uvf[i].r) == 1)
+        if (MikuPan_IsRepeatMarker(&uvf[i].r))
         {
             uvf[i].r = uvf[i - 2].r;
             uvf[i].g = uvf[i - 2].g;

@@ -202,12 +202,6 @@ static int EffectSubIsMainFramebufferAddress(int addr)
     return addr == 0 || addr == SCR_HEIGHT * (SCR_WIDTH / 64);
 }
 
-static int EffectSubIsDisplayedFramebufferAddress(int addr)
-{
-    return EffectSubIsMainFramebufferAddress(addr) &&
-           addr == (int)((sys_wrk.count & 1) * (SCR_HEIGHT * (SCR_WIDTH / 64)));
-}
-
 static int g_effect_sub_live_framebuffer_copy_addr = -1;
 
 static void EffectSubRememberLiveFramebufferCopy(int addr)
@@ -270,31 +264,12 @@ static int EffectSubReadResolvedMainFramebuffer(u_long128 *outbuf)
         (unsigned char *)outbuf);
 }
 
-static int EffectSubReadFramebufferAddress(int addr, u_long128 *outbuf)
-{
-    if (outbuf == NULL)
-    {
-        return 0;
-    }
-
-    if (EffectSubIsDisplayedFramebufferAddress(addr) &&
-        MikuPan_ReadSceneFeedbackFramebufferRGBA8TopLeft(
-            SCR_WIDTH,
-            SCR_HEIGHT,
-            (unsigned char *)outbuf))
-    {
-        return 1;
-    }
-
-    return EffectSubReadResolvedMainFramebuffer(outbuf);
-}
-
-static int EffectSubUploadMainFramebufferToGs(int source_addr, int dst_addr)
+static int EffectSubUploadMainFramebufferToGs(int dst_addr)
 {
     static u_long128 framebuffer_copy[(SCR_WIDTH * SCR_HEIGHT * 4) / sizeof(u_long128)];
     sceGsLoadImage gs_limage;
 
-    if (!EffectSubReadFramebufferAddress(source_addr, framebuffer_copy))
+    if (!EffectSubReadResolvedMainFramebuffer(framebuffer_copy))
     {
         return 0;
     }
@@ -322,7 +297,7 @@ static int EffectSubMaterializeLiveFramebufferCopy(int addr)
         return 1;
     }
 
-    return EffectSubUploadMainFramebufferToGs(addr, addr);
+    return EffectSubUploadMainFramebufferToGs(addr);
 }
 
 static int EffectSubTex1UsesNearest(u_long tex1)
@@ -3068,7 +3043,15 @@ void SetScreenZ(int addr)
 
 void CaptureScreen(u_int addr)
 {
-    MikuPan_CapturePauseScreen(addr);
+    /* Like the PS2 (count & 1), freeze the last finished frame: the current
+     * one is still missing its late HUD pass, and is empty when the caller
+     * has just disabled 3D. With the GPU copy in place, skip the CPU readback,
+     * which stalls the frame waiting for the GPU and is only used as a
+     * fallback by DrawScreen/SetOverRap. */
+    if (MikuPan_CapturePreviousFrameScreen(addr))
+    {
+        return;
+    }
 
     if (!EffectSubReadResolvedMainFramebuffer(buf2))
     {
@@ -3542,7 +3525,7 @@ void LocalCopyLtoB_Sub(int no, int type, int addr) {
     }
 
     if (!EffectSubIsMainFramebufferAddress(addr) ||
-        !EffectSubReadFramebufferAddress(addr, pbuf))
+        !EffectSubReadResolvedMainFramebuffer(pbuf))
     {
         sceGsExecStoreImage(&gs_simage1, pbuf);
         sceGsExecStoreImage(&gs_simage2, &pbuf[32000]);
@@ -3853,6 +3836,21 @@ int LocalCopyLtoLDraw(int addr1, int addr2)
     return -xyoff;
 }
 
+void LocalCopyLtoLLive(int addr1, int addr2)
+{
+    /* For per-frame screen effects that only draw the copy back through the
+     * screen-copy renderer, which samples the live GPU scene for a remembered
+     * address. Skip the eager GPU->CPU readback (a full GPU sync every frame);
+     * any CPU-side reader still materializes it on demand. */
+    if (EffectSubIsMainFramebufferAddress(addr1))
+    {
+        EffectSubRememberLiveFramebufferCopy(addr2);
+        return;
+    }
+
+    LocalCopyLtoL(addr1, addr2);
+}
+
 void LocalCopyLtoL(int addr1, int addr2)
 {
 	int i;
@@ -3860,7 +3858,7 @@ void LocalCopyLtoL(int addr1, int addr2)
     sceGsLoadImage load_image;
 
     if (EffectSubIsMainFramebufferAddress(addr1) &&
-        EffectSubUploadMainFramebufferToGs(addr1, addr2))
+        EffectSubUploadMainFramebufferToGs(addr2))
     {
         return;
     }

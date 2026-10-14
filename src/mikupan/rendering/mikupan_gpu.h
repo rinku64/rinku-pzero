@@ -16,8 +16,7 @@ extern "C" {
 /// created with this mask so SDL can pick any backend that consumes one of
 /// them; mikupan_shader.c loads the file matching the active device.
 #define MIKUPAN_GPU_SHADER_FORMATS                                            \
-    (SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_DXIL                   \
-     | SDL_GPU_SHADERFORMAT_MSL)
+    (SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_DXIL)
 
 typedef enum MikuPan_GPUTarget
 {
@@ -246,6 +245,8 @@ void MikuPan_GPUDisableScissor(void);
 void MikuPan_GPUClearDepth(void);
 
 void MikuPan_GPUSetTarget(MikuPan_GPUTarget target, int clear);
+/// Colour the scene target is cleared to each frame (the PS2 GS clear colour).
+void MikuPan_GPUSetSceneClearColor(unsigned char r, unsigned char g, unsigned char b);
 void MikuPan_GPUSetShadowTarget(unsigned int texture_id, int size,
                                 int clear);
 void MikuPan_GPUSetScreenCopyTarget(unsigned int texture_id, int width,

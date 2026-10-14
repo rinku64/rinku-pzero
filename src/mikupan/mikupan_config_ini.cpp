@@ -4,9 +4,6 @@
 #include "mikupan/io/mikupan_file.h"
 
 #include <SDL3/SDL_filesystem.h>
-#ifdef __ANDROID__
-#include <SDL3/SDL_system.h>
-#endif
 
 #include <cstring>
 #include <filesystem>
@@ -198,6 +195,8 @@ bool TryLoadConfigurationFile(const std::filesystem::path& path)
                mikupan_configuration.renderer.finder_viewport_mask_mode);
     ApplyValue(ini, "renderer", "hd_font_textures",
                mikupan_configuration.renderer.hd_font_textures);
+    ApplyValue(ini, "renderer", "tv_aspect",
+               mikupan_configuration.renderer.tv_aspect);
     ApplyValue(ini, "crt", "enabled", mikupan_configuration.crt.enabled);
     ApplyValue(ini, "crt", "strength", mikupan_configuration.crt.strength);
     ApplyValue(ini, "crt", "curvature", mikupan_configuration.crt.curvature);
@@ -216,6 +215,8 @@ bool TryLoadConfigurationFile(const std::filesystem::path& path)
     ApplyValue(ini, "crt", "flicker_strength", mikupan_configuration.crt.flicker_strength);
     ApplyValue(ini, "crt", "glow_strength", mikupan_configuration.crt.glow_strength);
     ApplyValue(ini, "audio", "master", mikupan_configuration.audio.master);
+    ApplyValue(ini, "audio", "pause_on_focus_loss",
+               mikupan_configuration.audio.pause_on_focus_loss);
     ApplyValue(ini, "ui", "selected_theme", mikupan_configuration.selected_theme);
     ApplyValue(ini, "ui", "selected_font", mikupan_configuration.selected_font);
     ApplyValue(ini, "ui", "font_scale", mikupan_configuration.font_scale);
@@ -234,6 +235,8 @@ bool TryLoadConfigurationFile(const std::filesystem::path& path)
                mikupan_configuration.title_room_background);
     ApplyValue(ini, "ui", "title_dither",
                mikupan_configuration.title_dither);
+    ApplyValue(ini, "ui", "original_menus",
+               mikupan_configuration.original_menus);
     ApplyValue(ini, "gameplay", "text_mods_enabled",
                mikupan_configuration.text_mods_enabled);
     ApplyValue(ini, "gameplay", "album_photo_png_export_enabled",
@@ -406,6 +409,8 @@ bool TrySaveConfigurationFile(const std::filesystem::path& path)
              mikupan_configuration.renderer.finder_viewport_mask_mode);
     SetValue(ini, "renderer", "hd_font_textures",
              mikupan_configuration.renderer.hd_font_textures);
+    SetValue(ini, "renderer", "tv_aspect",
+             mikupan_configuration.renderer.tv_aspect);
     SetValue(ini, "crt", "enabled", mikupan_configuration.crt.enabled);
     SetValue(ini, "crt", "strength", mikupan_configuration.crt.strength);
     SetValue(ini, "crt", "curvature", mikupan_configuration.crt.curvature);
@@ -424,6 +429,8 @@ bool TrySaveConfigurationFile(const std::filesystem::path& path)
     SetValue(ini, "crt", "flicker_strength", mikupan_configuration.crt.flicker_strength);
     SetValue(ini, "crt", "glow_strength", mikupan_configuration.crt.glow_strength);
     SetValue(ini, "audio", "master", mikupan_configuration.audio.master);
+    SetValue(ini, "audio", "pause_on_focus_loss",
+             mikupan_configuration.audio.pause_on_focus_loss);
     SetValue(ini, "ui", "selected_theme", mikupan_configuration.selected_theme);
     SetValue(ini, "ui", "selected_font", mikupan_configuration.selected_font);
     SetValue(ini, "ui", "font_scale", mikupan_configuration.font_scale);
@@ -442,6 +449,8 @@ bool TrySaveConfigurationFile(const std::filesystem::path& path)
              mikupan_configuration.title_room_background);
     SetValue(ini, "ui", "title_dither",
              mikupan_configuration.title_dither);
+    SetValue(ini, "ui", "original_menus",
+             mikupan_configuration.original_menus);
     SetValue(ini, "gameplay", "text_mods_enabled",
              mikupan_configuration.text_mods_enabled);
     SetValue(ini, "gameplay", "album_photo_png_export_enabled",
@@ -615,15 +624,7 @@ extern "C" void MikuPan_LoadConfiguration(const char *filename)
 
     if (mikupan_configuration.data_folder[0] == '\0')
     {
-#ifdef __ANDROID__
-        const char *base = SDL_GetAndroidExternalStoragePath();
-        if (base == nullptr || base[0] == '\0')
-        {
-            base = SDL_GetAndroidInternalStoragePath();
-        }
-#else
         const char *base = MikuPan_GetBaseDirectory();
-#endif
         if (base != nullptr)
         {
             std::strncpy(mikupan_configuration.data_folder, base,

@@ -379,28 +379,11 @@ std::string FormatFloat(float value, int precision)
     return buffer;
 }
 
-float ParseFloat(const Rml::String& value, float fallback)
-{
-    char* end = nullptr;
-    const float parsed = std::strtof(value.c_str(), &end);
-    return end != value.c_str() ? parsed : fallback;
-}
-
 void SetElementText(Rml::Element* element, const std::string& text)
 {
     if (element != nullptr)
     {
         element->SetInnerRML(text);
-    }
-}
-
-void SetInputValue(Rml::ElementFormControlInput* input,
-                   float value,
-                   int precision)
-{
-    if (input != nullptr)
-    {
-        input->SetValue(FormatFloat(value, precision));
     }
 }
 
@@ -467,11 +450,6 @@ Rml::ElementFormControlInput* GetInput(const char* id)
 Rml::Element* GetElement(const char* id)
 {
     return g_rml.document->GetElementById(id);
-}
-
-int OptionsLang(void)
-{
-    return std::clamp(g_rml.language, 0, 4);
 }
 
 static const char* const kCategoryTitles5[5] = {
@@ -6132,7 +6110,8 @@ void MikuPan_RmlOptionsShutdown(void)
 
 static void MikuPan_RmlOptionsOpenInternal(bool in_game)
 {
-    if (!g_rml.initialized || g_rml.document == nullptr)
+    if (!g_rml.initialized || g_rml.document == nullptr
+        || MikuPan_UseOriginalMenus())
     {
         return;
     }

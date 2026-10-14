@@ -319,11 +319,9 @@ void MikuPan_OnHiddenFurniturePhotoStart(void)
     /* The first resolved capture is the visible-furniture photo. Before the
      * hidden-furniture render runs, preserve that frame as the 3D hint base,
      * then clear it as the save target so PhotoMake() captures the hidden
-     * version. Renderer history/screen-copy suppression stays in this MikuPan
-     * hook instead of being spelled out in pht_main.c.
+     * version. Screen-copy suppression stays in this MikuPan hook instead of
+     * being spelled out in pht_main.c.
      */
-    MikuPan_ClearSceneFeedbackFrameHistory();
-    MikuPan_SuppressNextSceneFeedbackFrameCapture();
     MikuPan_SetPhotoCaptureScreenCopyEffectsSuppressed(1);
     MikuPan_StageResolvedPhotoCaptureAsHint3DBase();
     MikuPan_ClearStagedPhotoCaptureForSave();

@@ -15,6 +15,9 @@ void MikuPan_LoadConfiguration(const char *filename);
 int MikuPan_SaveConfiguration(const char *filename);
 int MikuPan_ResolveUserPath(const char *path, char *buffer,
                             size_t buffer_size);
+/* original_menus as it was at startup. Switching menu systems while one is
+ * open would leave it half drawn, so a change applies on the next launch. */
+int MikuPan_UseOriginalMenus(void);
 
 #ifdef __cplusplus
 }

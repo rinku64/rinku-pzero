@@ -161,7 +161,7 @@ static void EffectScrLogDeform(const char *stage, int type, float rate, int alp)
         last_sub_frame = frame;
     }
 
-    info_log("[SCREEN DEFORM] %s frame=%u type=%d rate=%.3f alp=%d init=%u pass=%u current=%u previous=%u",
+    info_log("[SCREEN DEFORM] %s frame=%lu type=%d rate=%.3f alp=%d init=%u pass=%u current=%u previous=%u",
              stage, sys_wrk.count, type, (double)rate, alp, eff_deform.init,
              eff_deform.pass, eff_deform.type, eff_deform.otype);
 }
@@ -1255,7 +1255,7 @@ void SetDeform0(/* 0x2850(sp) */ int type, /* f20 58 */ float rate, /* 0x2854(sp
     
     if (MikuPan_ScreenCopyConsoleLogEnabled())
     {
-        info_log("[SCREEN DEFORM CAPTURE] frame=%u path=SetDeform0 src_tbp=0x%x dst_tbp=0x1a40 type=%d rate=%.3f",
+        info_log("[SCREEN DEFORM CAPTURE] frame=%lu path=SetDeform0 src_tbp=0x%lx dst_tbp=0x1a40 type=%d rate=%.3f",
                  sys_wrk.count, (sys_wrk.count & 1) * 0x8c0, type, (double)rate);
     }
 
@@ -2762,7 +2762,7 @@ void SubContrast3(/* t4 12 */ u_char col, /* t5 13 */ u_char alp)
     sd.b = col;
     sd.alpha = alp;
 
-    LocalCopyLtoL((sys_wrk.count & 1) * 0x8c0, 0x1a40);
+    LocalCopyLtoLLive((sys_wrk.count & 1) * 0x8c0, 0x1a40);
 
     {
         float eff_hw, eff_hh;
@@ -2848,7 +2848,7 @@ void SubNega(/* s0 16 */ u_char r, /* s1 17 */ u_char g, /* s3 19 */ u_char b, /
         .prim = SCE_GIF_SET_TAG(1, SCE_GS_TRUE, SCE_GS_TRUE, SCE_GS_SET_PRIM(SCE_GS_PRIM_SPRITE, 0, 0, 0, 1, 0, 1, 0, 0), SCE_GIF_PACKED, 5),
     };
 
-    LocalCopyLtoL((sys_wrk.count & 1) * 0x8c0, 0x1a40);
+    LocalCopyLtoLLive((sys_wrk.count & 1) * 0x8c0, 0x1a40);
 
     sd.r = r;
     sd.g = g;
@@ -3009,7 +3009,10 @@ void SetOverRap(/* s0 16 */ EFFECT_CONT *ec)
     
     if ((ret && alp <= 0.0f) || overlap_passflg[0] != overlap_passflg[1])
     {
-        if (!MikuPan_CapturePauseScreen(0x1a40))
+        /* The PS2 copies the buffer still on display (the frame before the
+         * camera cut) and dissolves it over the new shot. Capturing the frame
+         * being drawn would overlay the new shot onto itself: a hard cut. */
+        if (!MikuPan_CapturePreviousFrameScreen(0x1a40))
         {
             LocalCopyLtoB2(1, (sys_wrk.count & 1) * 0x8c0);
         }
@@ -3141,7 +3144,7 @@ void SetForcusDepth(/* 0xe0(sp) */ EFFECT_CONT *ec)
         zi[i] = ivec[2];
     }
     
-    LocalCopyLtoL((sys_wrk.count & 1) * 0x8c0, 0x1a40);
+    LocalCopyLtoLLive((sys_wrk.count & 1) * 0x8c0, 0x1a40);
     SetScreenDSlide(0x1a40, 1, 0x40, 0.0f, 1.0f, zi[1]);
     SetScreenDSlide(0x1a40, 1, 0x28, 0.0f, 1.0f, zi[0]);
 
@@ -4490,7 +4493,7 @@ int SetNowLoading()
     ds.pri = sprt_dat->pri;
     
     DispSprD(&ds);
-    LocalCopyLtoL((sys_wrk.count & 1) * 0x8c0, 0x1a40);
+    LocalCopyLtoLLive((sys_wrk.count & 1) * 0x8c0, 0x1a40);
     
     bx[0] = bx[0] + 0.4f <  320.0f ? bx[0] + 0.4f : bx[0] + 0.4f - 640.0f;
     bx[1] = bx[1] - 0.4f > -320.0f ? bx[1] - 0.4f : bx[1] - 0.4f + 640.0f;
@@ -4576,7 +4579,7 @@ void SubGameOver(/* 0x11b60(sp) */ u_char alp, /* f20 58 */ float rate)
 
     tex0 = SCE_GS_SET_TEX0_1(0x1a40, 10, SCE_GS_PSMCT32, 10, 8, 0, SCE_GS_MODULATE, 0, SCE_GS_PSMCT32, 0, 0, 1);
     
-    LocalCopyLtoL((sys_wrk.count & 1) * 0x8c0, 0x1a40); // Line 5113
+    LocalCopyLtoLLive((sys_wrk.count & 1) * 0x8c0, 0x1a40); // Line 5113
 
     /*
     0x4100 =   8.0f;

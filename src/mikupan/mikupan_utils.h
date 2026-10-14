@@ -16,6 +16,8 @@ float MikuPan_ConvertOverbrightColor(unsigned char color_fragment);
 float MikuPan_ConvertColorFloat(unsigned char color_fragment);
 unsigned char MikuPan_GamePadAxisToPS2(int sdl_axis, int deadzone);
 void MikuPan_GetPS2Viewport(int width, int height, float *vx, float *vy, float *vw, float *vh, float *scale);
+/// Horizontal scale applied when presenting: 0.9333 for 4:3 TV aspect, else 1.
+float MikuPan_GetDisplayPixelAspect(void);
 void MikuPan_FixUV(float* uv, int num);
 void MikuPan_FixColors(float *color_buf, int num);
 int MikuPan_SetTriangleIndex(int* triangle_index, int vertex_count, int vertex_offset, int index_write_offset);

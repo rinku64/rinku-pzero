@@ -20,6 +20,8 @@
 #define SDL_MAIN_USE_CALLBACKS 1  /* use the callbacks instead of main() */
 #include "iop/adpcm/iopadpcm.h"
 #include "iop/iopmain.h"
+#include "mikupan/mikupan_config.h"
+#include "mikupan/debug/mikupan_logging_c.h"
 #include "mikupan/io/mikupan_controller.h"
 #include "mikupan/io/mikupan_file_c.h"
 #include "mikupan/gs/mikupan_texture_manager_c.h"
@@ -35,7 +37,54 @@
 static int mikupan_game_initialized = 0;
 static int mikupan_missing_data_prompted = 0;
 static char mikupan_missing_data_file[256] = "";
+static int mikupan_focus_paused = 0;
 MikuPan_FrameLimiter frame_limiter;
+
+/* Game sound device (sdk/sce/libsd.cpp). Declared here because voice.h pulls
+ * in IOP headers that clash with the EE ones. */
+extern SDL_AudioDeviceID audio_dev;
+
+/* Freeze the whole game while the window is unfocused (F1 > Settings >
+ * Display > Pause When Unfocused). No game frame runs, so the game state is
+ * untouched; only the audio devices and the frame clocks need care. */
+static void MikuPan_SetFocusPaused(int paused)
+{
+    if (paused == mikupan_focus_paused)
+    {
+        return;
+    }
+
+    if (paused
+        && (!mikupan_game_initialized
+            || !mikupan_configuration.audio.pause_on_focus_loss))
+    {
+        return;
+    }
+
+    mikupan_focus_paused = paused;
+
+    if (paused)
+    {
+        if (audio_dev != 0)
+        {
+            SDL_PauseAudioDevice(audio_dev);
+        }
+    }
+    else
+    {
+        if (audio_dev != 0)
+        {
+            SDL_ResumeAudioDevice(audio_dev);
+        }
+
+        /* Start timing afresh instead of treating the pause as a late frame. */
+        MikuPan_FrameLimiter_Reset(&frame_limiter);
+    }
+
+    MikuPan_MovieSetPaused(paused);
+
+    info_log(paused ? "Paused: window lost focus" : "Resumed: window focused");
+}
 
 static int MikuPan_TryInitializeGame(void)
 {
@@ -105,6 +154,16 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event)
         MikuPan_UpdateWindowSize(event->window.data1, event->window.data2);
     }
 
+    if (event->type == SDL_EVENT_WINDOW_FOCUS_LOST)
+    {
+        MikuPan_SetFocusPaused(1);
+    }
+
+    if (event->type == SDL_EVENT_WINDOW_FOCUS_GAINED)
+    {
+        MikuPan_SetFocusPaused(0);
+    }
+
     if (event->type == SDL_EVENT_GAMEPAD_REMOVED)
     {
         scePadPortOpen(0, 0 ,0);
@@ -123,6 +182,13 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event)
 
 SDL_AppResult SDL_AppIterate(void *appstate)
 {
+    if (mikupan_focus_paused)
+    {
+        /* Events still arrive; the focus event resumes the game. */
+        SDL_Delay(50);
+        return SDL_APP_CONTINUE;
+    }
+
     MikuPan_ServiceMissingDataFolderDialog();
 
     MikuPan_Clear();

@@ -171,6 +171,7 @@ extern int play_mov_no;
 void MovieInitWrk();
 void ReqMpegEvent(int no);
 int PlayMpegEvent();
+void MikuPan_MovieSetPaused(int paused);
 u_int movie(char *name);
 void switchThread();
 void initMov(char *bsfilename);

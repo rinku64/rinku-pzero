@@ -100,6 +100,9 @@ typedef struct
     int gpu_debug;
     int finder_viewport_mask_mode; /* MikuPan_FinderViewportMaskMode */
     int hd_font_textures;
+    /* 1 = show the 640x448 frame at 4:3 like a PS2 on a TV (pixels 0.933
+     * wide); 0 = square pixels (1.43:1). Applied only when presenting. */
+    int tv_aspect;
 } MikuPan_ConfigRenderer;
 
 /* Apply a window display mode to the SDL window.
@@ -159,6 +162,8 @@ typedef struct
 typedef struct
 {
     float master;
+    /* 1 = freeze the game and silence it while the window is unfocused. */
+    int pause_on_focus_loss;
 } MikuPan_ConfigAudio;
 
 typedef struct
@@ -254,6 +259,9 @@ typedef struct
     MikuPan_ConfigInput input;
     char data_folder[512];
     int album_photo_png_export_enabled;
+    /* 1 = draw the game's own PS2 menus (title, mode select, options,
+     * save/load, save point) instead of the RmlUi replacements. */
+    int original_menus;
 } MikuPan_Config;
 
 enum MikuPan_PipelineType

@@ -2,6 +2,7 @@
 
 #include "enums.h"
 #include "main/glob.h"
+#include "mikupan/mikupan_config.h"
 #include "mikupan/mikupan_i18n.h"
 #include "mikupan/io/mikupan_file.h"
 #include "mikupan/mikupan_utils.h"
@@ -537,7 +538,8 @@ int MikuPan_RmlSavePointOpen(int availability_mode,
                              int selection)
 {
     if (!g_save_point.initialized || g_save_point.document == nullptr
-        || g_save_point.root == nullptr)
+        || g_save_point.root == nullptr
+        || MikuPan_UseOriginalMenus())
     {
         return 0;
     }

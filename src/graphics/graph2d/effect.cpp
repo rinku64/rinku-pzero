@@ -1166,7 +1166,7 @@ void *SetDeformEffect(int fl, int type, int rate, u_int in, u_int keep, u_int ou
 {
     if (MikuPan_ScreenCopyConsoleLogEnabled())
     {
-        info_log("[DEFORM SET] frame=%u fl=%d type=%d rate=%d in=%u keep=%u out=%u",
+        info_log("[DEFORM SET] frame=%lu fl=%d type=%d rate=%d in=%u keep=%u out=%u",
                  sys_wrk.count, fl, type, rate, in, keep, out);
     }
 

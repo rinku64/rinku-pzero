@@ -1063,7 +1063,7 @@ void MikuPan_UiShaderReloadWindow(void)
     }
 
     igTextDisabled(
-        "Edits to .vert/.frag/.geom files take effect after Reload.");
+        "Edits to .hlsl files take effect after Reload.");
     igTextDisabled(
         "Failed reloads keep the live program — no need to restart.");
     igSpacing();

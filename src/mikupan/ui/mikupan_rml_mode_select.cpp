@@ -2,6 +2,7 @@
 
 #include "main/glob.h"
 #include "mikupan/io/mikupan_file.h"
+#include "mikupan/mikupan_config.h"
 #include "mikupan/mikupan_i18n.h"
 #include "mikupan/mikupan_utils.h"
 
@@ -513,7 +514,10 @@ extern "C" {
 
 int MikuPan_RmlModeSelectIsAvailable(void)
 {
-    return g_mode_select.initialized && g_mode_select.document != nullptr ? 1 : 0;
+    return g_mode_select.initialized && g_mode_select.document != nullptr
+                   && !MikuPan_UseOriginalMenus()
+               ? 1
+               : 0;
 }
 
 void MikuPan_RmlModeSelectShowMain(int selected_index, float opacity)

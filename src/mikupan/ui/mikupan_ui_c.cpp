@@ -34,10 +34,6 @@ void MikuPan_ImPlot_DestroyContext(void);
 int show_menu_bar = 0;
 static SDL_Window* ui_window = NULL;
 
-const int no_navigation_window =
-    ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoDecoration
-    | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_AlwaysAutoResize
-    | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs;
 
 SDL_Window* MikuPan_GetUiWindow(void)
 {

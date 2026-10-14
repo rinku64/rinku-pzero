@@ -1054,45 +1054,6 @@ static int MikuPan_EnsureScreenCopyTexture(int width, int height)
     return 1;
 }
 
-static int MikuPan_IsPs2MainFramebufferAddress(int addr)
-{
-    return addr == 0 || addr == (224 * (640 / 64));
-}
-
-static int MikuPan_IsPs2DisplayedFramebufferAddress(int addr)
-{
-    return MikuPan_IsPs2MainFramebufferAddress(addr) &&
-           addr == (int)((sys_wrk.count & 1) * (224 * (640 / 64)));
-}
-
-static int MikuPan_IsPs2NamedFeedbackCopyAddress(int addr)
-{
-    return addr == 0x1a40;
-}
-
-static int g_force_feedback_screen_copy_source = 0;
-
-static unsigned int MikuPan_GetScreenCopySourceTexture(sceGsTex0 *tex)
-{
-    if (tex != NULL &&
-        (g_force_feedback_screen_copy_source ||
-         MikuPan_IsPs2DisplayedFramebufferAddress(tex->TBP0)))
-    {
-        unsigned int feedback = MikuPan_GetSceneFeedbackTextureId(0);
-        if (feedback != 0)
-        {
-            return feedback;
-        }
-    }
-
-    /* 0x1A40 is the old PS2 scratch framebuffer address, but in MikuPan it
-     * is just a named live screen copy used by haze/menu/loading paths.
-     * DO NOT assume every 0x1A40 texture is feedback history.
-     *
-     * Effect-specific feedbacks can opt in with g_force_feedback_screen_copy_source. */
-    return render_back_msaa.texture.id;
-}
-
 static int MikuPan_UpdateScreenCopyTexture(sceGsTex0 *tex)
 {
     int texture_w;
@@ -1113,11 +1074,9 @@ static int MikuPan_UpdateScreenCopyTexture(sceGsTex0 *tex)
         return 0;
     }
 
-    source_texture = MikuPan_GetScreenCopySourceTexture(tex);
-    if (source_texture == 0)
-    {
-        return 0;
-    }
+    /* Every screen copy samples the live scene: both PS2 framebuffers and
+     * the 0x1A40 scratch copy (haze/menu/loading paths) map to it. */
+    source_texture = render_back_msaa.texture.id;
 
     texture_w = 1 << tex->TW;
     texture_h = 1 << tex->TH;
@@ -1712,13 +1671,10 @@ void MikuPan_RenderScreenCopyTriangles3DFeedbackModulate(sceGsTex0 *tex,
 
     MikuPan_FlushTexturedSpriteBatch();
 
-    g_force_feedback_screen_copy_source = 1;
     if (!MikuPan_UpdateScreenCopyTexture(tex))
     {
-        g_force_feedback_screen_copy_source = 0;
         return;
     }
-    g_force_feedback_screen_copy_source = 0;
 
     MIKUPAN_PERF_SCOPE(PERF_SECT_SPRITE_RENDER);
     MikuPan_SetCurrentShaderProgram(HEAT_HAZE_SHADER);

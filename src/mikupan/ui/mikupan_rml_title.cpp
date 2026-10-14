@@ -2,6 +2,7 @@
 
 #include "main/glob.h"
 #include "mikupan/io/mikupan_file.h"
+#include "mikupan/mikupan_config.h"
 #include "mikupan/mikupan_i18n.h"
 #include "mikupan/mikupan_utils.h"
 
@@ -519,7 +520,10 @@ extern "C" {
 
 int MikuPan_RmlTitleIsAvailable(void)
 {
-    return g_title.initialized && g_title.document != nullptr ? 1 : 0;
+    return g_title.initialized && g_title.document != nullptr
+                   && !MikuPan_UseOriginalMenus()
+               ? 1
+               : 0;
 }
 
 void MikuPan_RmlTitleShowPress(float prompt_alpha)

@@ -353,7 +353,7 @@ void SetPartsDeform(EFFECT_CONT *ec)
 
     if (MikuPan_ScreenCopyConsoleLogEnabled())
     {
-        info_log("[PARTS DEFORM] frame=%u type=%u fl=%u max=%u scale=(%.3f %.3f) flow=%u cnt=%u",
+        info_log("[PARTS DEFORM] frame=%lu type=%u fl=%u max=%u scale=(%.3f %.3f) flow=%u cnt=%u",
                  sys_wrk.count, ec->dat.uc8[2], ec->dat.uc8[1], ec->max,
                  (double)ec->dat.fl32[2], (double)ec->dat.fl32[3],
                  ec->flow, ec->cnt);

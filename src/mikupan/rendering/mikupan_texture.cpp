@@ -336,7 +336,10 @@ void MikuPan_SetupFntTexture()
     {
         if (fnt_texture[i] != NULL)
         {
-            MikuPan_GPUReleaseTexture(fnt_texture[i]->id);
+            // ->id may currently hold the HD replacement (see
+            // MikuPan_ApplyFontTexture); releasing it would leave
+            // hd_fnt_texture_id dangling and leak the original.
+            MikuPan_GPUReleaseTexture(original_fnt_texture_id[i]);
             free(fnt_texture[i]);
             fnt_texture[i] = NULL;
         }
@@ -350,22 +353,30 @@ void MikuPan_SetupFntTexture()
 
         original_fnt_texture_id[i] = fnt_texture[i]->id;
 
+#ifndef BUILD_EU_VERSION
+        // The HD sheets redraw the US font layout only. The PAL banks place
+        // accented letters, punctuation and kanji numerals in the same sheet
+        // (bank 1) and the handwritten font in bank 2, so on EU they would
+        // erase or replace those glyphs.
         if (hd_fnt_texture_id[i] == 0)
         {
-            std::string texture_path = std::format("./resources/fonts/hd_texture_font_{}.png", i);
+            // Resolve next to the executable like every other bundled
+            // resource; a CWD-relative path fails when launched elsewhere.
+            // Banks without a replacement simply have no file.
+            std::string texture_path = std::format(
+                "{}resources/fonts/hd_texture_font_{}.png",
+                MikuPan_GetBaseDirectory(), i);
 
-            if (MikuPan_GetFileSize(texture_path.c_str()) != 0)
+            SDL_Surface* surface = SDL_LoadPNG(texture_path.c_str());
+
+            if (surface != NULL)
             {
-                SDL_Surface* surface = SDL_LoadPNG(texture_path.c_str());
+                hd_fnt_texture_id[i] = MikuPan_GPUCreateTextureFromSurface(surface);
 
-                if (surface != NULL)
-                {
-                    hd_fnt_texture_id[i] = MikuPan_GPUCreateTextureFromSurface(surface);
-
-                    SDL_DestroySurface(surface);
-                }
+                SDL_DestroySurface(surface);
             }
         }
+#endif
     }
 
     MikuPan_SetHdFontTexturesEnabled(mikupan_configuration.renderer.hd_font_textures);

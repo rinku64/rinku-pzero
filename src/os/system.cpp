@@ -26,6 +26,7 @@
 #include "os/eeiop/eese.h"
 #include "graphics/graph2d/g2d_debug.h"
 #include "mikupan/ui/mikupan_ui.h"
+#include "mikupan/rendering/mikupan_gpu.h"
 
 int odev = 0;
 int stop_put_draw_env = 0;
@@ -251,4 +252,7 @@ void SetSysBackColor(u_char r, u_char g, u_char b)
     g_db.clear1.rgbaq.R = r;
     g_db.clear1.rgbaq.G = g;
     g_db.clear1.rgbaq.B = b;
+
+    // The renderer does not replay the GS clear packet; hand it the colour.
+    MikuPan_GPUSetSceneClearColor(r, g, b);
 }

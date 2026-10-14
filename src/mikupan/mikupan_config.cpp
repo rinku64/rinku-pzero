@@ -37,6 +37,7 @@ MikuPan_Config mikupan_configuration = {
         "",
         0,
         MIKUPAN_FINDER_VIEWPORT_MASK_BLUR,
+        1,
         1
     },
     {
@@ -59,7 +60,8 @@ MikuPan_Config mikupan_configuration = {
         0.08f
     },
     {
-        0.8f
+        0.8f,
+        1
     },
     2,
     1,
@@ -98,8 +100,21 @@ MikuPan_Config mikupan_configuration = {
         1
     },
     "",
+    1,
     1
 };
+
+int MikuPan_UseOriginalMenus(void)
+{
+    static int active = -1;
+
+    if (active < 0)
+    {
+        active = mikupan_configuration.original_menus ? 1 : 0;
+    }
+
+    return active;
+}
 
 static int MikuPan_ConfigClampIndex(int value, int count, int fallback)
 {
@@ -223,6 +238,7 @@ static void MikuPan_ConfigurationValidateRenderer(
     /* Older test builds used 1=Linear and 2=Soft. Both now collapse to Soft. */
     renderer->dither_mode = renderer->dither_mode <= 0 ? 0 : 1;
     renderer->hd_font_textures = renderer->hd_font_textures ? 1 : 0;
+    renderer->tv_aspect = renderer->tv_aspect ? 1 : 0;
 
     renderer->gpu_debug = renderer->gpu_debug ? 1 : 0;
     renderer->finder_viewport_mask_mode =
@@ -259,6 +275,7 @@ static void MikuPan_ConfigurationValidateCrt(MikuPan_ConfigCrt* crt)
 static void MikuPan_ConfigurationValidateAudio(MikuPan_ConfigAudio* audio)
 {
     audio->master = MikuPan_ClampFloat(audio->master, 0.0f, 1.0f);
+    audio->pause_on_focus_loss = audio->pause_on_focus_loss ? 1 : 0;
 }
 
 static void MikuPan_ConfigurationValidateThirdPersonCamera(

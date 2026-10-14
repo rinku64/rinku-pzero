@@ -200,10 +200,14 @@ void ModeSlctCtrl(u_char mode)
         }
         else if (dsp_ms.now_mode == 3)
         {
+            /* On PS2 the DVD load hid the 60-frame BGM fade-out; with instant
+             * loads the film froze at 80% until it ended. Finish the film now
+             * and only wait for the fade before taking input. */
+            dsp_ms.flm_lng = 100;
+
             if (IsEndAdpcmFadeOut())
             {
-            EAdpcmCmdPlay(0, 1, AB018_STR, 0, GetAdpcmVol(AB018_STR), 0x280, 0xfff, 0);
-                dsp_ms.flm_lng = 100;
+                EAdpcmCmdPlay(0, 1, AB018_STR, 0, GetAdpcmVol(AB018_STR), 0x280, 0xfff, 0);
                 dsp_ms.main_step = 4;
             }
         }
@@ -853,14 +857,28 @@ char ModeSlctPad(u_char mode)
         cribo.costume = dsp_ms.bm_slct[0];
     break;
     case 3:
-        if (MikuPan_RmlOptionsConsumeExitRequest())
+    {
+        /* The RmlUi menu replaces the PS2 option page; when it is not open
+         * (original menus, or RmlUi failed) the original page runs. */
+        int opt_exit = MikuPan_RmlOptionsConsumeExitRequest();
+
+        if (opt_exit)
         {
             MikuPan_RmlOptionsClose();
+        }
+        else if (!MikuPan_RmlOptionsIsOpen())
+        {
+            opt_exit = MenuOptionPad(&dsp_ms.csr[2], &dsp_ms.opt_mode);
+        }
+
+        if (opt_exit)
+        {
             SeStartFix(SE_CANCEL, 0, 0x1000, 0x1000, 0);
             EAdpcmFadeOut(0x3c);
             dsp_ms.next_mode = dsp_ms.end_mode;
             rtrn = 1;
         }
+    }
     break;
     case 4:
         if (SoundTestForModeSlect())
@@ -1114,12 +1132,14 @@ void ModeSlctDspChr(u_char alp, u_char mode)
             DspBattleMode(alp, flsh);
         break;
         case 3:
-            /* RmlUi owns the PC options menu. Keep the mode-select
-             * background/frame, but do not draw the original PS2 option page.
-             */
-            //SetSprFile(MikuPan_GetHostAddress(PL_STTS_PK2_ADDRESS));
-            //SetSprFile(MikuPan_GetHostAddress(PL_OPTI_PK2_ADDRESS));
-            //DspOptCtrl(dsp_ms.csr[2], dsp_ms.opt_mode, alp, 0x0);
+            /* RmlUi draws its own options menu over the mode-select
+             * background; otherwise draw the original PS2 option page. */
+            if (!MikuPan_RmlOptionsIsOpen())
+            {
+                SetSprFile(MikuPan_GetHostAddress(PL_STTS_PK2_ADDRESS));
+                SetSprFile(MikuPan_GetHostAddress(PL_OPTI_PK2_ADDRESS));
+                DspOptCtrl(dsp_ms.csr[2], dsp_ms.opt_mode, alp, 0x0);
+            }
         break;
         case 4:
             SoundTestForModeSlectDisp(alp, flsh);

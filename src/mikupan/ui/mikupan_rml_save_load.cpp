@@ -1,5 +1,6 @@
 #include "mikupan/ui/mikupan_rml_save_load.h"
 #include "mikupan/ui/mikupan_rmlui.h"
+#include "mikupan/mikupan_config.h"
 
 #include "common.h"
 #include "enums.h"
@@ -2660,7 +2661,8 @@ extern "C" {
 
 void MikuPan_RmlSaveLoadOpenSave(int mission_flag)
 {
-    if (!g_save_load.initialized || g_save_load.document == nullptr)
+    if (!g_save_load.initialized || g_save_load.document == nullptr
+        || MikuPan_UseOriginalMenus())
     {
         return;
     }
@@ -2705,7 +2707,8 @@ void MikuPan_RmlSaveLoadOpenSave(int mission_flag)
 
 void MikuPan_RmlSaveLoadOpenLoad(void)
 {
-    if (!g_save_load.initialized || g_save_load.document == nullptr)
+    if (!g_save_load.initialized || g_save_load.document == nullptr
+        || MikuPan_UseOriginalMenus())
     {
         return;
     }

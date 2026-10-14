@@ -158,7 +158,6 @@ static int MikuPan_WaitForWindowPixelSize(SDL_Window* window,
 
 static void MikuPan_ApplyWindowedSizeNow(int width, int height)
 {
-#ifndef __ANDROID__
     SDL_Window* window = MikuPan_GetUiWindow();
     if (window == NULL || width <= 0 || height <= 0)
     {
@@ -171,10 +170,6 @@ static void MikuPan_ApplyWindowedSizeNow(int width, int height)
     SDL_SetWindowSize(window, width, height);
     MikuPan_WaitForWindowPixelSize(window, width, height);
     MikuPan_CenterWindowOnDisplay(window, width, height);
-#else
-    (void)width;
-    (void)height;
-#endif
 }
 
 #define MIKUPAN_CRT_DEFAULTS                                                   \
@@ -319,25 +314,11 @@ static int CompareResolutionAsc(const void* a, const void* b)
     return area_a - area_b;
 }
 
-static void MikuPan_AspectRatioStr(int w, int h, char* buf, int buf_size)
-{
-    int a = w, b = h;
-    while (b)
-    {
-        int t = b;
-        b = a % b;
-        a = t;
-    }
-    /* a is now the GCD */
-    snprintf(buf, buf_size, "%d:%d", w / a, h / a);
-}
-
 static void MikuPan_GetWindowPixelSize(int* out_width, int* out_height)
 {
     int width = 0;
     int height = 0;
 
-#ifndef __ANDROID__
     SDL_Window* window = MikuPan_GetUiWindow();
     if (window != NULL)
     {
@@ -347,7 +328,6 @@ static void MikuPan_GetWindowPixelSize(int* out_width, int* out_height)
             SDL_GetWindowSize(window, &width, &height);
         }
     }
-#endif
 
     if (width <= 0)
     {
@@ -645,39 +625,6 @@ static void MikuPan_AddWindowSize(int w, int h)
     window_size_count++;
 }
 
-static int MikuPan_IsStandardWindowSize(int width, int height)
-{
-    static const MikuPan_Resolution standard_sizes[] = {
-        {640, 480},
-        {800, 600},
-        {960, 540},
-        {1024, 576},
-        {1024, 768},
-        {1280, 720},
-        {1280, 800},
-        {1366, 768},
-        {1600, 900},
-        {1680, 1050},
-        {1920, 1080},
-        {1920, 1200},
-        {2560, 1440},
-        {2560, 1600},
-        {3840, 2160},
-    };
-
-    for (int i = 0; i < (int)(sizeof(standard_sizes) / sizeof(standard_sizes[0]));
-         i++)
-    {
-        if (standard_sizes[i].width == width
-            && standard_sizes[i].height == height)
-        {
-            return 1;
-        }
-    }
-
-    return 0;
-}
-
 static void MikuPan_AddStandardWindowSizes(int max_width, int max_height)
 {
     static const MikuPan_Resolution standard_sizes[] = {
@@ -713,7 +660,6 @@ static void MikuPan_AddStandardWindowSizes(int max_width, int max_height)
 
 static void MikuPan_AddDisplayModeWindowSizes(SDL_DisplayID display)
 {
-#ifndef __ANDROID__
     if (display == 0)
     {
         return;
@@ -735,9 +681,6 @@ static void MikuPan_AddDisplayModeWindowSizes(SDL_DisplayID display)
     }
 
     SDL_free(modes);
-#else
-    (void)display;
-#endif
 }
 
 static void MikuPan_FormatWindowSizeLabel(char* buffer, int buffer_size,
@@ -870,6 +813,9 @@ static void MikuPan_PopulateGpuDriverList(void)
     gpu_driver_count = 1;
     gpu_driver_selected = 0;
 
+    SDL_GPUDevice* device = MikuPan_GPUGetDevice();
+    const char* active = (device != NULL) ? SDL_GetGPUDeviceDriver(device) : NULL;
+
     const int n = SDL_GetNumGPUDrivers();
     for (int i = 0; i < n && gpu_driver_count <= MIKUPAN_MAX_GPU_DRIVERS; i++)
     {
@@ -882,9 +828,21 @@ static void MikuPan_PopulateGpuDriverList(void)
         const int idx = gpu_driver_count;
         snprintf(gpu_driver_names[idx], sizeof(gpu_driver_names[idx]), "%s",
                  name);
-        gpu_driver_supported[idx] =
-            SDL_GPUSupportsShaderFormats(MIKUPAN_GPU_SHADER_FORMATS, name) ? 1
-                                                                           : 0;
+        // The driver in use is supported by definition. Probing it anyway
+        // creates and destroys a second VkInstance while our swapchain is
+        // alive, which crashes the NVIDIA driver (610.57) on the next
+        // vkAcquireNextImageKHR under native Wayland.
+        if (active != NULL && SDL_strcasecmp(name, active) == 0)
+        {
+            gpu_driver_supported[idx] = 1;
+        }
+        else
+        {
+            gpu_driver_supported[idx] =
+                SDL_GPUSupportsShaderFormats(MIKUPAN_GPU_SHADER_FORMATS, name)
+                    ? 1
+                    : 0;
+        }
 
         if (SDL_strcasecmp(name, mikupan_configuration.renderer.gpu_driver)
             == 0)
@@ -1061,8 +1019,32 @@ void MikuPan_UiSettingsRender(void)
             igSliderFloat("Shadow Depth", &shadow_depth, 0.0f, 2.0f, "%.2f", 0);
             igCheckbox("VSync", (bool*) &mikupan_configuration.renderer.vsync);
 
+            bool tv_aspect = mikupan_configuration.renderer.tv_aspect != 0;
+
+            if (igCheckbox("4:3 TV Aspect (original)", &tv_aspect))
+            {
+                mikupan_configuration.renderer.tv_aspect = tv_aspect ? 1 : 0;
+            }
+
+            igSetItemTooltip("On: 4:3 like the PS2 on a TV. Off: square pixels (1.43:1, slightly wider).");
+
+            bool pause_on_focus_loss =
+                mikupan_configuration.audio.pause_on_focus_loss != 0;
+
+            if (igCheckbox("Pause When Unfocused", &pause_on_focus_loss))
+            {
+                mikupan_configuration.audio.pause_on_focus_loss =
+                    pause_on_focus_loss ? 1 : 0;
+            }
+
+            igSetItemTooltip("Freeze the game and mute it while the window is not focused.");
+
             igSeparatorText("Graphics");
 
+#ifdef BUILD_EU_VERSION
+            // See MikuPan_SetupFntTexture: the HD sheets only match the US font.
+            igTextDisabled("HD Font Textures: US version only");
+#else
             bool hd_font_textures = mikupan_configuration.renderer.hd_font_textures != 0;
 
             if (igCheckbox("HD Font Textures", &hd_font_textures))
@@ -1071,14 +1053,11 @@ void MikuPan_UiSettingsRender(void)
 
                 MikuPan_SetHdFontTexturesEnabled(hd_font_textures);
             }
+#endif
 
             MikuPan_UiGpuBackendCombo();
 
-            if (strcmp(SDL_GetPlatform(), "Android") == 0)
-            {
-                igTextDisabled("MSAA: disabled on Android");
-            }
-            else if (MikuPan_IsSuperSamplingEnabledInternal())
+            if (MikuPan_IsSuperSamplingEnabledInternal())
             {
                 msaa_samples = 0;
                 mikupan_configuration.renderer.msaa_index = 0;
@@ -1352,6 +1331,16 @@ void MikuPan_UiSettingsRender(void)
                 MikuPan_TitleSetUseDither(title_dither);
             }
 
+            bool original_menus = mikupan_configuration.original_menus != 0;
+            if (igCheckbox("Original PS2 menus", &original_menus))
+            {
+                mikupan_configuration.original_menus = original_menus ? 1 : 0;
+            }
+            if (mikupan_configuration.original_menus != MikuPan_UseOriginalMenus())
+            {
+                igTextDisabled("Save Configuration and restart to apply");
+            }
+
             igEndMenu();
         }
 
@@ -1440,9 +1429,6 @@ void MikuPan_UiSettingsRender(void)
             const char *start = mikupan_configuration.data_folder[0] != '\0'
                                     ? mikupan_configuration.data_folder
                                     : NULL;
-#ifdef __ANDROID__
-            SDL_SetHint("SDL_ANDROID_ALLOW_PERSISTENT_FOLDER_ACCESS", "1");
-#endif
             SDL_ShowOpenFolderDialog(MikuPan_DataFolderSelected, NULL,
                                      MikuPan_GetUiWindow(), start, false);
         }
@@ -2362,9 +2348,6 @@ void MikuPan_BrowseDataFolderFromUi(void)
     const char* start = mikupan_configuration.data_folder[0] != '\0'
                             ? mikupan_configuration.data_folder
                             : NULL;
-#ifdef __ANDROID__
-    SDL_SetHint("SDL_ANDROID_ALLOW_PERSISTENT_FOLDER_ACCESS", "1");
-#endif
     SDL_ShowOpenFolderDialog(MikuPan_DataFolderSelected, NULL,
                              MikuPan_GetUiWindow(), start, false);
 }

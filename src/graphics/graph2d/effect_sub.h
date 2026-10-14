@@ -105,6 +105,7 @@ void ClearLocalCopyLtoLCache();
 void EffectSubMarkLiveFramebufferCopy(int addr);
 int LocalCopyLtoLDraw(int addr1, int addr2);
 void LocalCopyLtoL(int addr1, int addr2);
+void LocalCopyLtoLLive(int addr1, int addr2);
 void LocalCopyZtoBZ();
 void LocalCopyBZtoZ();
 void LocalCopyLtoBD(int addr, void *outbuf);

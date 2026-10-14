@@ -1349,15 +1349,20 @@ void TitleWaitMode()
 
         DispSprD(&ds);
 
-        float message_y = PS2_RESOLUTION_Y_FLOAT - PS2_RESOLUTION_Y_FLOAT / 6 + 3;
-        float message_x = PS2_RESOLUTION_X_FLOAT / 2 - 120;
+        /* PC addition: "press triangle to leave" hint. The PS2 title only
+         * shows its own press-start sprite. */
+        if (!MikuPan_UseOriginalMenus())
+        {
+            float message_y = PS2_RESOLUTION_Y_FLOAT - PS2_RESOLUTION_Y_FLOAT / 6 + 3;
+            float message_x = PS2_RESOLUTION_X_FLOAT / 2 - 120;
 
-        u_char r_message = 77;
-        u_char g_message = 63;
-        u_char b_message = 68;
+            u_char r_message = 77;
+            u_char g_message = 63;
+            u_char b_message = 68;
 
-        SetASCIIString3(0x10, message_x, message_y, 0, r_message, g_message, b_message, alp, (char *) MikuPan_Translate("PRESS   TO LEAVE"));
-        SetASCIIString3(0x10, message_x + (7*12)+2, message_y, 2, r_message, g_message, b_message, alp, (char *) "\xD8");
+            SetASCIIString3(0x10, message_x, message_y, 0, r_message, g_message, b_message, alp, (char *) MikuPan_Translate("PRESS   TO LEAVE"));
+            SetASCIIString3(0x10, message_x + (7*12)+2, message_y, 2, r_message, g_message, b_message, alp, (char *) "\xD8");
+        }
     }
 
     ttl_dsp.mode = 0;
@@ -1381,7 +1386,7 @@ void TitleWaitMode()
 
         SeStartFix(SE_CLIC, 0, 4096, 4096, 0);
     }
-    else if (TRIANGLE_PRESSED() == 1)
+    else if (TRIANGLE_PRESSED() == 1 && !MikuPan_UseOriginalMenus())
     {
         /* Open the exit confirmation. The popup is rendered/handled from the
          * next frame so this same TRIANGLE press cannot also cancel it. */

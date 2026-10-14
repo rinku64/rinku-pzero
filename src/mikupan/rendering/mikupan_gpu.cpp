@@ -309,6 +309,9 @@ static int g_target_width = 0;
 static int g_target_height = 0;
 static int g_target_clear = 0;
 static int g_target_clear_depth = 0;
+/* The game's frame background (SetSysBackColor / GS clear0). Usually black;
+ * white while a scene chain fades through white into the next scene/movie. */
+static SDL_FColor g_scene_clear_color = {0.0f, 0.0f, 0.0f, 1.0f};
 static int g_target_has_depth = 1;
 static int g_target_initialized = 0;
 /* The single-sample scene texture is only current after an explicit resolve.
@@ -3004,7 +3007,7 @@ static SDL_GPUGraphicsPipeline* GetPipeline(unsigned int primitive)
     /* Alpha channel: keep the destination (framebuffer) alpha opaque instead of
      * blending it like a colour. With SRC_ALPHA here, every semi-transparent 2D
      * sprite drives the framebuffer alpha below 1. D3D12 ignores swapchain alpha
-     * so desktop looks fine, but Android/Vulkan SurfaceFlinger composites the
+     * but compositors that honour surface alpha (e.g. Wayland) composite the
      * surface USING that alpha, making all 2D sprites/HUD translucent against
      * whatever is behind the window. ONE + ONE_MINUS_SRC_ALPHA (and ONE + ONE
      * for additive) leaves a cleared-to-1 target at alpha 1 everywhere. ImGui's
@@ -3102,7 +3105,9 @@ static void BeginTargetPassIfNeeded(void)
     const int resolving_scene = g_target_resolve != NULL
                                 && g_scene_resolve_requested;
     color.texture = g_target_color;
-    color.clear_color = SDL_FColor{0.0f, 0.0f, 0.0f, 1.0f};
+    color.clear_color = g_target == MIKUPAN_GPU_TARGET_SCENE
+                            ? g_scene_clear_color
+                            : SDL_FColor{0.0f, 0.0f, 0.0f, 1.0f};
     color.load_op = (!resolving_scene && g_target_clear)
                         ? SDL_GPU_LOADOP_CLEAR
                                                          : SDL_GPU_LOADOP_LOAD;
@@ -3377,6 +3382,11 @@ void MikuPan_GPUClearDepth(void)
     /* Depth/stencil only — leave the colour buffer (and the mirror reflection
      * already rendered into it) intact. */
     g_target_clear_depth = 1;
+}
+
+void MikuPan_GPUSetSceneClearColor(unsigned char r, unsigned char g, unsigned char b)
+{
+    g_scene_clear_color = SDL_FColor{r / 255.0f, g / 255.0f, b / 255.0f, 1.0f};
 }
 
 void MikuPan_GPUSetTarget(MikuPan_GPUTarget target, int clear)

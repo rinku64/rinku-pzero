@@ -183,6 +183,9 @@ void MikuPan_RenderBoundingBox(sceVu0FVECTOR* vertices);
 void MikuPan_RenderCameraDebug(void);
 void MikuPan_RenderSprite(MikuPan_Rect src, MikuPan_Rect dst, u_char r, u_char g, u_char b, u_char a, MikuPan_TextureInfo* texture_info);
 int MikuPan_CapturePauseScreen(u_int addr);
+/// Like MikuPan_CapturePauseScreen, but captures the previous finished frame
+/// (the PS2 display buffer) instead of the frame being drawn.
+int MikuPan_CapturePreviousFrameScreen(u_int addr);
 int MikuPan_RenderPauseScreen(u_int addr, u_char r, u_char g, u_char b, u_char a);
 int MikuPan_GetPauseScreenCaptureTexture(u_int addr, unsigned int *texture_id, int *width, int *height);
 void MikuPan_ClearPauseScreenCapture(u_int addr);
@@ -406,8 +409,6 @@ int MikuPan_ReadFramebufferRGBA8TopLeft(int width, int height, unsigned char *ou
 /// before the current GL frame has been rendered.
 int MikuPan_ReadResolvedFramebufferRGBA8TopLeft(int width, int height,
                                                 unsigned char *out_rgba);
-int MikuPan_ReadSceneFeedbackFramebufferRGBA8TopLeft(int width, int height,
-                                                     unsigned char *out_rgba);
 int MikuPan_ReadPhotoFramebufferRGBA8TopLeft(int width, int height,
                                              unsigned char *out_rgba);
 int MikuPan_ReadPhotoCaptureRectRGBA8TopLeft(int ps2_x, int ps2_y,
@@ -427,11 +428,6 @@ int MikuPan_ArePhotoCaptureScreenCopyEffectsSuppressed(void);
 int MikuPan_ScreenCopyConsoleLogEnabled(void);
 int MikuPan_DisableScreenDeformEnabled(void);
 int MikuPan_DisablePartsDeformEnabled(void);
-void MikuPan_ClearSceneFeedbackFrameHistory(void);
-void MikuPan_SuppressNextSceneFeedbackFrameCapture(void);
-void MikuPan_CaptureSceneFeedbackFrame(void);
-unsigned int MikuPan_GetSceneFeedbackTextureId(int age);
-int MikuPan_IsSceneFeedbackTextureValid(int age);
 void MikuPan_CapturePhotoFramebuffer(void);
 unsigned int MikuPan_GetPhotoFramebufferTextureId(void);
 int MikuPan_GetPhotoFramebufferWidth(void);

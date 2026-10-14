@@ -49,9 +49,6 @@ static unsigned int g_mirror_depth_id = 0;
 static int g_mirror_texture_width = 0;
 static int g_mirror_texture_height = 0;
 static int g_mirror_texture_valid = 0;
-static unsigned int g_scene_history_id[2] = {0, 0};
-static int g_scene_history_valid[2] = {0, 0};
-static int g_scene_history_suppress_next_capture = 0;
 static int g_photo_capture_suppress_screen_copy_effects = 0;
 static unsigned int g_photo_framebuffer_id = 0;
 static int g_photo_framebuffer_valid = 0;
@@ -66,6 +63,10 @@ static int g_pause_capture_valid = 0;
 static int g_pause_capture_addr = 0;
 static int g_pause_capture_width = 0;
 static int g_pause_capture_height = 0;
+/* Copy of the last fully drawn game frame, i.e. what the PS2 still had on
+ * display while the next frame was being drawn. */
+static unsigned int g_last_frame_texture_id = 0;
+static int g_last_frame_valid = 0;
 static unsigned int g_enemy_out_capture_texture_id[3] = {0, 0, 0};
 static int g_enemy_out_capture_valid[3] = {0, 0, 0};
 static int g_enemy_out_capture_width[3] = {0, 0, 0};
@@ -76,7 +77,6 @@ static int g_game_cursor_visible = 1;
 
 static void MikuPan_InitGameCursor(void)
 {
-#ifndef __ANDROID__
     if (g_mikupan_cursor != NULL)
     {
         SDL_SetCursor(g_mikupan_cursor);
@@ -125,12 +125,10 @@ static void MikuPan_InitGameCursor(void)
             SDL_HideCursor();
         }
     }
-#endif
 }
 
 void MikuPan_ApplyGameCursor(void)
 {
-#ifndef __ANDROID__
     if (g_mikupan_cursor != NULL)
     {
         SDL_SetCursor(g_mikupan_cursor);
@@ -143,12 +141,10 @@ void MikuPan_ApplyGameCursor(void)
             SDL_HideCursor();
         }
     }
-#endif
 }
 
 void MikuPan_SetGameCursorVisible(int visible)
 {
-#ifndef __ANDROID__
     g_game_cursor_visible = visible ? 1 : 0;
     if (g_mikupan_cursor != NULL)
     {
@@ -162,27 +158,20 @@ void MikuPan_SetGameCursorVisible(int visible)
     {
         SDL_HideCursor();
     }
-#endif
 }
 
 int MikuPan_IsGameCursorVisible(void)
 {
-#ifndef __ANDROID__
     return g_game_cursor_visible;
-#else
-    return 0;
-#endif
 }
 
 static void MikuPan_ShutdownGameCursor(void)
 {
-#ifndef __ANDROID__
     if (g_mikupan_cursor != NULL)
     {
         SDL_DestroyCursor(g_mikupan_cursor);
         g_mikupan_cursor = NULL;
     }
-#endif
 }
 
 static int MikuPan_IsValidEnemyOutCaptureSlot(int slot)
@@ -259,7 +248,6 @@ static int MikuPan_RendererIsSuperSampling(SDL_Window* window)
     int window_width = 0;
     int window_height = 0;
 
-#ifndef __ANDROID__
     if (window != NULL)
     {
         SDL_GetWindowSizeInPixels(window, &window_width, &window_height);
@@ -268,9 +256,6 @@ static int MikuPan_RendererIsSuperSampling(SDL_Window* window)
             SDL_GetWindowSize(window, &window_width, &window_height);
         }
     }
-#else
-    (void)window;
-#endif
 
     if (window_width <= 0)
     {
@@ -359,23 +344,13 @@ SDL_AppResult MikuPan_Init()
         mikupan_configuration.renderer.window.height = desired_window_height;
     }
 
-    int config_window_flags =
-#ifdef __ANDROID__
-        SDL_WINDOW_FULLSCREEN;
-#else
-        SDL_WINDOW_RESIZABLE;
-#endif
+    int config_window_flags = SDL_WINDOW_RESIZABLE;
 
     int startup_window_mode = mikupan_configuration.renderer.window_mode;
-#ifndef __ANDROID__
     if (startup_window_mode == MIKUPAN_WINDOW_FULLSCREEN)
     {
         startup_window_mode = MIKUPAN_WINDOW_BORDERLESS;
     }
-#endif
-#ifdef __ANDROID__
-    startup_window_mode = MIKUPAN_WINDOW_FULLSCREEN;
-#endif
 
     mikupan_configuration.renderer.window_mode = startup_window_mode;
     mikupan_configuration.renderer.is_fullscreen = (startup_window_mode != MIKUPAN_WINDOW_WINDOWED);
@@ -404,10 +379,8 @@ SDL_AppResult MikuPan_Init()
 
     MikuPan_InitGameCursor();
 
-#ifndef __ANDROID__
     MikuPan_ApplyWindowMode(startup_window_mode);
     MikuPan_ApplyGameCursor();
-#endif
 
     SDL_GetWindowSize(mikupan_render.window, &mikupan_render.width, &mikupan_render.height);
     if (startup_window_mode == MIKUPAN_WINDOW_WINDOWED)
@@ -416,7 +389,6 @@ SDL_AppResult MikuPan_Init()
         mikupan_configuration.renderer.window.height = mikupan_render.height;
     }
 
-#ifndef __ANDROID__
     char icon_path[1024];
     SDL_Surface* iconSurface = NULL;
     if (MikuPan_ResolveBasePath("resources/mikupan.png",
@@ -439,7 +411,6 @@ SDL_AppResult MikuPan_Init()
     {
         SDL_DestroySurface(iconSurface);
     }
-#endif
 
     int desired_msaa = mikupan_configuration.renderer.msaa_index;
     int desired_vsync = mikupan_configuration.renderer.vsync;
@@ -458,10 +429,6 @@ SDL_AppResult MikuPan_Init()
         mikupan_configuration.renderer.msaa_index = desired_msaa;
     }
 
-#ifdef __ANDROID__
-    desired_msaa = 0;
-    mikupan_configuration.renderer.msaa_index = desired_msaa;
-#endif
 
     if (!MikuPan_GPUInit(mikupan_render.window, desired_vsync,
                          mikupan_configuration.renderer.hdr_enabled,
@@ -497,16 +464,6 @@ SDL_AppResult MikuPan_Init()
 
 void MikuPan_DestroyInternalBuffer()
 {
-    for (int i = 0; i < 2; i++)
-    {
-        if (g_scene_history_id[i] != 0)
-        {
-            MikuPan_GPUReleaseTexture(g_scene_history_id[i]);
-            g_scene_history_id[i] = 0;
-        }
-        g_scene_history_valid[i] = 0;
-    }
-
     if (g_photo_framebuffer_id != 0)
     {
         MikuPan_GPUReleaseTexture(g_photo_framebuffer_id);
@@ -530,6 +487,13 @@ void MikuPan_DestroyInternalBuffer()
         MikuPan_GPUReleaseTexture(g_screen_negative_scene_copy_id);
         g_screen_negative_scene_copy_id = 0;
     }
+
+    if (g_last_frame_texture_id != 0)
+    {
+        MikuPan_GPUReleaseTexture(g_last_frame_texture_id);
+        g_last_frame_texture_id = 0;
+    }
+    g_last_frame_valid = 0;
 
     MikuPan_ReleaseEnemyOutCaptures();
 
@@ -650,15 +614,6 @@ static int MikuPan_ReadSceneTextureRGBA8TopLeft(int width,
                                            render_back_msaa.texture.width,
                                            render_back_msaa.texture.height,
                                            width, height, out_rgba);
-}
-
-static int MikuPan_ReadFramebufferRGBA8TopLeftFromFbo(GLuint src_fbo,
-                                                      int width,
-                                                      int height,
-                                                      unsigned char *out_rgba)
-{
-    (void)src_fbo;
-    return MikuPan_ReadSceneTextureRGBA8TopLeft(width, height, out_rgba);
 }
 
 static void MikuPan_SetPostprocessPassthroughUniforms(int source_width,
@@ -897,31 +852,6 @@ static int MikuPan_RenderSceneToPhotoFramebuffer(void)
     return 1;
 }
 
-static void MikuPan_CopyCurrentSceneToTexture(unsigned int dst_texture_id,
-                                                int *valid_flag)
-{
-    if (valid_flag != NULL)
-    {
-        *valid_flag = 0;
-    }
-
-    if (render_back_msaa.texture.id == 0 || dst_texture_id == 0 ||
-        render_back_msaa.texture.width <= 0 || render_back_msaa.texture.height <= 0)
-    {
-        return;
-    }
-
-    MikuPan_GPUCopyTexture(render_back_msaa.texture.id,
-                           dst_texture_id,
-                           render_back_msaa.texture.width,
-                           render_back_msaa.texture.height);
-
-    if (valid_flag != NULL)
-    {
-        *valid_flag = 1;
-    }
-}
-
 static int MikuPan_EnsurePauseCaptureTexture(void)
 {
     const int width = render_back_msaa.texture.width;
@@ -968,6 +898,23 @@ int MikuPan_CapturePauseScreen(u_int addr)
                            render_back_msaa.texture.width,
                            render_back_msaa.texture.height);
 
+    g_pause_capture_valid = 1;
+    return 1;
+}
+
+int MikuPan_CapturePreviousFrameScreen(u_int addr)
+{
+    if (!g_last_frame_valid || !MikuPan_EnsurePauseCaptureTexture())
+    {
+        return MikuPan_CapturePauseScreen(addr);
+    }
+
+    MikuPan_GPUCopyTexture(g_last_frame_texture_id,
+                           g_pause_capture_texture_id,
+                           g_pause_capture_width,
+                           g_pause_capture_height);
+
+    g_pause_capture_addr = (int)addr;
     g_pause_capture_valid = 1;
     return 1;
 }
@@ -1164,18 +1111,6 @@ int MikuPan_DisablePartsDeformEnabled(void)
     return 0;
 }
 
-void MikuPan_ClearSceneFeedbackFrameHistory(void)
-{
-    g_scene_history_valid[0] = 0;
-    g_scene_history_valid[1] = 0;
-}
-
-void MikuPan_SuppressNextSceneFeedbackFrameCapture(void)
-{
-    g_scene_history_suppress_next_capture = 1;
-}
-
-
 void MikuPan_ApplyScreenNegative(void)
 {
     const MikuPan_PhotoDebugInfo *photo_debug = MikuPan_GetPhotoDebugInfo();
@@ -1279,61 +1214,6 @@ void MikuPan_ApplyScreenNegative(void)
     MikuPan_ClearScreenNegativeOverlay();
 }
 
-void MikuPan_CaptureSceneFeedbackFrame(void)
-{
-    if (g_scene_history_suppress_next_capture)
-    {
-        g_scene_history_suppress_next_capture = 0;
-        MikuPan_ClearSceneFeedbackFrameHistory();
-        return;
-    }
-
-    if (g_scene_history_id[0] == 0 || g_scene_history_id[1] == 0)
-    {
-        return;
-    }
-
-    if (g_scene_history_valid[0])
-    {
-        MikuPan_GPUCopyTexture(g_scene_history_id[0],
-                               g_scene_history_id[1],
-                               render_back_msaa.texture.width,
-                               render_back_msaa.texture.height);
-        g_scene_history_valid[1] = 1;
-    }
-    else
-    {
-        g_scene_history_valid[1] = 0;
-    }
-
-    MikuPan_CopyCurrentSceneToTexture(g_scene_history_id[0],
-                                      &g_scene_history_valid[0]);
-}
-
-unsigned int MikuPan_GetSceneFeedbackTextureId(int age)
-{
-    if (age < 0)
-    {
-        age = 0;
-    }
-    if (age > 1)
-    {
-        age = 1;
-    }
-
-    return g_scene_history_valid[age] ? g_scene_history_id[age] : 0;
-}
-
-int MikuPan_IsSceneFeedbackTextureValid(int age)
-{
-    if (age < 0 || age > 1)
-    {
-        return 0;
-    }
-
-    return g_scene_history_valid[age] && g_scene_history_id[age] != 0;
-}
-
 void MikuPan_CapturePhotoFramebuffer(void)
 {
     g_photo_framebuffer_valid = MikuPan_RenderSceneToPhotoFramebuffer();
@@ -1356,6 +1236,27 @@ int MikuPan_GetPhotoFramebufferHeight(void)
 
 static void MikuPan_UpdateLastResolvedFrameCache(void)
 {
+    const int width = render_back_msaa.texture.width;
+    const int height = render_back_msaa.texture.height;
+
+    if (render_back_msaa.texture.id == 0 || width <= 0 || height <= 0)
+    {
+        return;
+    }
+
+    if (g_last_frame_texture_id == 0)
+    {
+        g_last_frame_texture_id = MikuPan_GPUCreateRenderTextureRGBA8(width, height);
+        if (g_last_frame_texture_id == 0)
+        {
+            return;
+        }
+    }
+
+    MikuPan_GPUCopyTexture(render_back_msaa.texture.id,
+                           g_last_frame_texture_id,
+                           width, height);
+    g_last_frame_valid = 1;
 }
 
 int MikuPan_ReadFramebufferRGBA8TopLeft(int width, int height, unsigned char *out_rgba)
@@ -1367,20 +1268,6 @@ int MikuPan_ReadResolvedFramebufferRGBA8TopLeft(int width, int height,
                                                unsigned char *out_rgba)
 {
     return MikuPan_ReadFramebufferRGBA8TopLeft(width, height, out_rgba);
-}
-
-int MikuPan_ReadSceneFeedbackFramebufferRGBA8TopLeft(int width, int height,
-                                                     unsigned char *out_rgba)
-{
-    if (out_rgba != NULL && g_scene_history_valid[0] && g_scene_history_id[0] != 0)
-    {
-        return MikuPan_ReadTextureRGBA8TopLeft(g_scene_history_id[0],
-                                              render_back_msaa.texture.width,
-                                              render_back_msaa.texture.height,
-                                              width, height, out_rgba);
-    }
-
-    return 0;
 }
 
 int MikuPan_ReadPhotoFramebufferRGBA8TopLeft(int width, int height,
@@ -1542,16 +1429,6 @@ void MikuPan_CreateInternalBuffer(int w, int h, int msaa)
     render_back_msaa.texture.height = h;
     render_back_msaa.msaa = msaa;
 
-    for (int i = 0; i < 2; i++)
-    {
-        if (g_scene_history_id[i] != 0)
-        {
-            MikuPan_GPUReleaseTexture(g_scene_history_id[i]);
-        }
-        g_scene_history_id[i] = MikuPan_GPUCreateRenderTextureRGBA8(w, h);
-        g_scene_history_valid[i] = 0;
-    }
-
     if (g_photo_framebuffer_id != 0)
     {
         MikuPan_GPUReleaseTexture(g_photo_framebuffer_id);
@@ -1634,12 +1511,10 @@ static void MikuPan_CenterWindowOnDisplay(SDL_Window* window, int width, int hei
 
 static void MikuPan_ApplyWindowMode(int mode)
 {
-#ifndef __ANDROID__
     if (mode == MIKUPAN_WINDOW_FULLSCREEN)
     {
         mode = MIKUPAN_WINDOW_BORDERLESS;
     }
-#endif
 
     SDL_Window *win = mikupan_render.window;
     if (win == NULL)
@@ -1815,11 +1690,15 @@ void MikuPan_EndFrame()
         1,0,0,0,   1,1,1,1,    1, 1,0,1
     };
 
+    /* Fit the frame to the window. With TV aspect the frame is narrowed to
+     * 4:3 here, at the very end, so every internal coordinate stays in the
+     * square 640x448 space the game and the effects expect. */
     int offset_output[4];
     MikuPan_ConvertScreenToNDCCoord(
         offset_output,
         (float)mikupan_render.width, (float)mikupan_render.height,
-        (float)render_back_msaa.texture.width, (float)render_back_msaa.texture.height
+        (float)render_back_msaa.texture.width * MikuPan_GetDisplayPixelAspect(),
+        (float)render_back_msaa.texture.height
         );
 
     int screenshot_width = 0, screenshot_height = 0;
