@@ -172,6 +172,11 @@ static void MikuPan_UpdatePhotoSaveBufferFromPreview(void)
                 MikuPan_PhotoPackRgb555(p[0] >> 3, p[1] >> 3, p[2] >> 3);
         }
     }
+
+    /// The picture that will be saved is known now; start compressing it so
+    /// the save frame (PhotoMake mode 8) does not have to.
+    MikuPan_PhotoCompressPrefetch(g_photo_capture_555,
+                                  (int)sizeof(g_photo_capture_555));
 }
 
 int MikuPan_CapturePhotoForLater(void)

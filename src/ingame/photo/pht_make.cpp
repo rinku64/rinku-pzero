@@ -23,6 +23,7 @@
 #include "mikupan/gameplay/mikupan_photo_capture.h"
 #include "mikupan/gameplay/mikupan_photo_hint.h"
 #include "mikupan/rendering/mikupan_renderer.h"
+#include "mikupan/rendering/mikupan_profiler.h"
 #include "ingame/map/furn_spe/furn_spe.h"
 #include "ingame/menu/ig_album.h"
 #include "ingame/menu/ig_glst.h"
@@ -35,6 +36,7 @@
 #define INCLUDING_FROM_PHT_MAKE_C
 #include "ingame/map/furn_ctl.h"// SetFurnAttrEve
 
+#include <stdlib.h>
 #include <string.h>
 #undef INCLUDING_FROM_PHT_MAKE_C
 
@@ -277,6 +279,50 @@ void DrawPhotoBuffer(u_int pri, int addr, int szfl, int x, int y, int szw,
     DrawAll2D();
 }
 
+/// MikuPan: stop the LZSS pass as soon as it is past 0.549, because then its
+/// output is thrown away in CompressData for the DCT path. Same decision,
+/// same saved photo. MIKUPAN_PHOTO_LZSS_EARLY_EXIT=0 always encodes it all.
+static float PhotoLzssGiveUpRatio(void)
+{
+    static int lzss_early_exit = -1;
+    if (lzss_early_exit < 0)
+    {
+        const char *v = getenv("MIKUPAN_PHOTO_LZSS_EARLY_EXIT");
+        lzss_early_exit = (v != NULL && v[0] == '0') ? 0 : 1;
+    }
+    return lzss_early_exit ? 0.549f : 0.0f;
+}
+
+/// MikuPan: called when a photo is captured. Starts compressing the work
+/// area it will become (an int 0x18000 at EVENT_ADDRESS, 12 bytes left as
+/// they are, then the RGB555 picture) on a worker thread, about two seconds
+/// before CompressData needs it. CompressData only uses that result if the
+/// work area turns out byte for byte the same. MIKUPAN_PHOTO_PREFETCH=0
+/// turns it off.
+void MikuPan_PhotoCompressPrefetch(const void *photo555, int size)
+{
+    static int prefetch_enabled = -1;
+    if (prefetch_enabled < 0)
+    {
+        const char *v = getenv("MIKUPAN_PHOTO_PREFETCH");
+        prefetch_enabled = (v != NULL && v[0] == '0') ? 0 : 1;
+    }
+
+    if (!prefetch_enabled || photo555 == NULL
+        || size != PHT_MAKE_BUFFER_SIZE - 16)
+    {
+        return;
+    }
+
+    static u_char work[PHT_MAKE_BUFFER_SIZE];
+    const int header = 0x18000;
+    memcpy(work, (u_char *)MikuPan_GetHostAddress(EVENT_ADDRESS), 16);
+    memcpy(work, &header, sizeof(header));
+    memcpy(work + 16, photo555, (size_t)size);
+
+    SlideEncodePrefetch(work, PHT_MAKE_BUFFER_SIZE, PhotoLzssGiveUpRatio());
+}
+
 void CompressData(int addri, int addro, int n)
 {
     int one_size;
@@ -286,9 +332,26 @@ void CompressData(int addri, int addro, int n)
 
     one_size = 0xd350;
 
-    value = SlideEncode((u_char*) MikuPan_GetHostAddress(addri),
+    const float give_up_ratio = PhotoLzssGiveUpRatio();
+    const Uint64 perf_t0 = MikuPan_PerfTimeBegin();
+    const int prefetched = SlideEncodeUsePrefetch(
+        (u_char*) MikuPan_GetHostAddress(addri),
         (u_char*) MikuPan_GetHostAddress(addri + PHT_MAKE_BUFFER_SIZE),
-        PHT_MAKE_BUFFER_SIZE);
+        PHT_MAKE_BUFFER_SIZE, give_up_ratio, &value);
+    if (!prefetched)
+    {
+        value = SlideEncodeGiveUp((u_char*) MikuPan_GetHostAddress(addri),
+            (u_char*) MikuPan_GetHostAddress(addri + PHT_MAKE_BUFFER_SIZE),
+            PHT_MAKE_BUFFER_SIZE, give_up_ratio);
+    }
+    if (perf_t0 != 0)
+    {
+        info_log("[PERFDIAG] photo lzss ratio=%.3f %s %s %.2fms", value,
+                 value > 0.549f ? "-> DCT" : "kept",
+                 prefetched ? "prefetched" : "encoded-now",
+                 (double)(SDL_GetPerformanceCounter() - perf_t0) * 1000.0
+                     / (double)SDL_GetPerformanceFrequency());
+    }
 
     if (value > 0.549f)
     {

@@ -1,9 +1,16 @@
+/* Standard headers first: compress.h defines one-letter macros (N, F). */
+#include <thread>
+#include <vector>
+
 #include "common.h"
 #include "typedefs.h"
 #include "enums.h"
 #include "compress.h"
 
 #include "graphics/graph3d/sglib.h"
+
+#include <stdint.h>
+#include <string.h>
 
 // most of the code in this file has been taken from the following sources:
 // https://github.com/mattseabrook/LZSS/blob/main/1989/LZSS.C
@@ -46,7 +53,7 @@ PHOTO_EXPAND photo_expand = {0};
 short int dad[BUF_SIZE + 1] = {0};
 short int lson[BUF_SIZE + 1] = {0};
 short int rson[BUF_SIZE + 1 + 256] = {0};
-u_char text[BUF_SIZE + F - 1] = {0};
+u_char text[BUF_SIZE + F - 1 + 8] = {0};
 short int matchpos = 0;
 short int matchlen = 0;
 static u_char pixelstrip[N][COLS];
@@ -70,6 +77,19 @@ static void OutputBits(BIT_FILE *bit_file, u_int code, int count);
 static int InputBits(BIT_FILE *bit_file, int bit_count);
 
 float SlideEncode(u_char *base, u_char *addrs, int max_size)
+{
+    return SlideEncodeGiveUp(base, addrs, max_size, 0.0f);
+}
+
+/// MikuPan: SlideEncode that stops as soon as the result can no longer be
+/// used. The output only grows, so once size / save_size is above
+/// give_up_ratio the final ratio would be too, and the caller (CompressData)
+/// throws the LZSS output away for the DCT path anyway. The returned ratio is
+/// then still above give_up_ratio, so the caller decides the same way. Not
+/// finishing also avoids the original overrun past the output buffer when a
+/// photo does not compress. give_up_ratio <= 0 encodes everything.
+float SlideEncodeGiveUp(u_char *base, u_char *addrs, int max_size,
+                        float give_up_ratio)
 {
     short int s;
     short int r;
@@ -146,11 +166,21 @@ float SlideEncode(u_char *base, u_char *addrs, int max_size)
                 *addrs++ = code[i];
                 size++;
             }
-            
+
             code[0] = 0;
             codeptr = mask = 1;
+
+            if (give_up_ratio > 0.0f && (float)size / save_size > give_up_ratio)
+            {
+                savep[0] = size;
+                for (i = 0; i < 3; i++)
+                {
+                    savep[i + 1] = 0;
+                }
+                return (float)size / save_size;
+            }
         }
-        
+
         lastmatchlen = matchlen;
         
         for (i = 0; i < lastmatchlen && max_size != 0; i++)
@@ -344,6 +374,31 @@ void insert_node(short int r)
             }
 		}
         
+#if defined(__GNUC__) && defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+        /// MikuPan: same result as the byte loop below, 8 bytes at a time
+        /// (the lowest set byte of a ^ b is the first differing byte). Dark
+        /// photos have long runs of equal bytes, so this compare was most of
+        /// the photo-saving frame. text[] has 8 bytes of padding so the last
+        /// 8-byte read stays inside the array.
+        i = F;
+        for (int off = 1; off < F; off += 8)
+        {
+            uint64_t a;
+            uint64_t b;
+            memcpy(&a, &key[off], sizeof(a));
+            memcpy(&b, &text[p + off], sizeof(b));
+            if (a != b)
+            {
+                const int diff = off + (__builtin_ctzll(a ^ b) >> 3);
+                if (diff < F)
+                {
+                    i = (short int)diff;
+                }
+                break;
+            }
+        }
+        cmp = (i < F) ? (short int)(key[i] - text[p + i]) : 0;
+#else
 		for (i = 1; i < F; i++)
         {
 			if ((cmp = key[i] - text[p + i]) != 0)
@@ -351,7 +406,8 @@ void insert_node(short int r)
                 break;
             }
         }
-        
+#endif
+
 		if (i > matchlen)
         {
 			matchpos = p;
@@ -1011,4 +1067,144 @@ static int InputBits(BIT_FILE *bit_file, int bit_count)
     }
     
     return return_value;
+}
+
+/* ── MikuPan: photo compression started early, on another thread ──────── */
+
+/// Saving a photo ran SlideEncode (~25-35 ms on a slow CPU clock) inside one
+/// frame, about two seconds after the shot. The picture is known at the shot,
+/// so SlideEncodePrefetch() compresses a copy then, on a worker thread, and
+/// SlideEncodeUsePrefetch() hands that result over when CompressData() asks
+/// for it -- but only if the input bytes are exactly the ones it compressed.
+/// Otherwise the tree globals are put back to how they were before the worker
+/// ran and the caller encodes as usual, so the output and every global end up
+/// the same as without the prefetch. Only one SlideEncode runs at a time: the
+/// worker is always joined before the main thread encodes or prefetches.
+namespace
+{
+struct SlideTreeState
+{
+    short int dad[BUF_SIZE + 1];
+    short int lson[BUF_SIZE + 1];
+    short int rson[BUF_SIZE + 1 + 256];
+    u_char text[BUF_SIZE + F - 1 + 8];
+    short int matchpos;
+    short int matchlen;
+};
+
+struct SlidePrefetch
+{
+    std::thread *worker = nullptr;
+    std::vector<u_char> input;
+    std::vector<u_char> output;
+    int max_size = 0;
+    float give_up_ratio = 0.0f;
+    float value = 0.0f;
+    bool pending = false;
+    SlideTreeState before;
+};
+
+/// Never destroyed: a std::thread still running at exit must not be
+/// destructed, so the state lives on the heap for the whole run.
+SlidePrefetch &Prefetch()
+{
+    static SlidePrefetch *state = new SlidePrefetch();
+    return *state;
+}
+
+void SaveTree(SlideTreeState *s)
+{
+    memcpy(s->dad, dad, sizeof(dad));
+    memcpy(s->lson, lson, sizeof(lson));
+    memcpy(s->rson, rson, sizeof(rson));
+    memcpy(s->text, text, sizeof(text));
+    s->matchpos = matchpos;
+    s->matchlen = matchlen;
+}
+
+void RestoreTree(const SlideTreeState *s)
+{
+    memcpy(dad, s->dad, sizeof(dad));
+    memcpy(lson, s->lson, sizeof(lson));
+    memcpy(rson, s->rson, sizeof(rson));
+    memcpy(text, s->text, sizeof(text));
+    matchpos = s->matchpos;
+    matchlen = s->matchlen;
+}
+
+void JoinWorker()
+{
+    SlidePrefetch &p = Prefetch();
+    if (p.worker != nullptr)
+    {
+        p.worker->join();
+        delete p.worker;
+        p.worker = nullptr;
+    }
+}
+
+/// Forget an unused prefetch as if its worker had never run.
+void DropPending()
+{
+    SlidePrefetch &p = Prefetch();
+    JoinWorker();
+    if (p.pending)
+    {
+        RestoreTree(&p.before);
+        p.pending = false;
+    }
+}
+}// namespace
+
+void SlideEncodePrefetch(const u_char *input, int max_size, float give_up_ratio)
+{
+    SlidePrefetch &p = Prefetch();
+    DropPending();
+
+    if (input == NULL || max_size <= 0)
+    {
+        return;
+    }
+
+    SaveTree(&p.before);
+    p.input.assign(input, input + max_size);
+    p.output.assign((size_t)max_size * 2 + 64, 0);
+    p.max_size = max_size;
+    p.give_up_ratio = give_up_ratio;
+    p.pending = true;
+    p.worker = new std::thread([]
+    {
+        SlidePrefetch &w = Prefetch();
+        w.value = SlideEncodeGiveUp(w.input.data(), w.output.data(),
+                                    w.max_size, w.give_up_ratio);
+    });
+}
+
+int SlideEncodeUsePrefetch(const u_char *base, u_char *addrs, int max_size,
+                           float give_up_ratio, float *value)
+{
+    SlidePrefetch &p = Prefetch();
+    JoinWorker();
+
+    if (!p.pending)
+    {
+        return 0;
+    }
+
+    if (base == NULL || addrs == NULL || value == NULL
+        || max_size != p.max_size || give_up_ratio != p.give_up_ratio
+        || memcmp(base, p.input.data(), (size_t)max_size) != 0)
+    {
+        DropPending();
+        return 0;
+    }
+
+    /// SlideEncode writes a 16-byte header (size + three zero words) and
+    /// then `size` code bytes; copy exactly those.
+    u_int size;
+    memcpy(&size, p.output.data(), sizeof(size));
+    memcpy(addrs, p.output.data(), 16 + (size_t)size);
+    *value = p.value;
+    p.pending = false;
+    return 1;
 }

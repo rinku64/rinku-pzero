@@ -23,6 +23,8 @@ void DrawPhotoBuffer(u_int pri, int addr, int szfl, int x, int y, int szw,
                      int szh, int mszw, int mszh, int ftype, u_char alp,
                      int ztype);
 void CompressData(int addri, int addro, int n);
+/// MikuPan: start compressing a captured photo early (see pht_make.cpp).
+void MikuPan_PhotoCompressPrefetch(const void *photo555, int size);
 void UncompressData(int addri, int n, int addro);
 void TakePhotoFromScreen();
 void MakeSPhotoFromWorkArea(int n);
