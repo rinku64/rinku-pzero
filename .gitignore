@@ -46,3 +46,6 @@ MOVIE*/
 /mikupan.ini
 BASLES-*/
 *.log
+
+# Window layout of the F1 menu, created while playing
+imgui.ini
