@@ -1,0 +1,80 @@
+diff --git a/src/gpu/vulkan/SDL_gpu_vulkan.c b/src/gpu/vulkan/SDL_gpu_vulkan.c
+index ae19a1389..409c79768 100644
+--- a/src/gpu/vulkan/SDL_gpu_vulkan.c
++++ b/src/gpu/vulkan/SDL_gpu_vulkan.c
+@@ -534,6 +534,10 @@ struct VulkanBuffer
+     bool transitioned;
+     bool markedForDestroy; // so that defrag doesn't double-free
+     VulkanUniformBuffer *uniformBufferForDefrag;
++
++    // rinku-pzero patch: see VULKAN_INTERNAL_TrackBuffer
++    struct VulkanCommandBuffer *trackedBy;
++    Uint64 trackedGeneration;
+ };
+ 
+ struct VulkanBufferContainer
+@@ -1045,6 +1049,7 @@ typedef struct VulkanCommandBuffer
+     VulkanBuffer **usedBuffers;
+     Sint32 usedBufferCount;
+     Sint32 usedBufferCapacity;
++    Uint64 trackingGeneration; // rinku-pzero patch: bumped when usedBuffers is emptied
+ 
+     VulkanBuffer **buffersUsedInPendingTransfers;
+     Sint32 buffersUsedInPendingTransfersCount;
+@@ -2411,17 +2416,33 @@ static Uint8 VULKAN_INTERNAL_BindMemoryForBuffer(
+     SDL_AtomicIncRef(&refcountvar)
+ 
+ 
++/* rinku-pzero patch: TRACK_RESOURCE scans the whole list on every call, so a
++ * frame that binds a few thousand distinct buffers spends O(n^2) time here.
++ * Each buffer now remembers the command buffer (and that command buffer's
++ * reuse generation) it was last tracked in, which answers "already tracked?"
++ * in O(1). A miss only happens if the buffer was tracked in another command
++ * buffer in between; it then gets a second entry, which is harmless because
++ * cleanup drops one reference per entry. The list also grows by doubling. */
+ static void VULKAN_INTERNAL_TrackBuffer(
+     VulkanCommandBuffer *commandBuffer,
+     VulkanBuffer *buffer)
+ {
+-    TRACK_RESOURCE(
+-        buffer,
+-        VulkanBuffer *,
+-        usedBuffers,
+-        usedBufferCount,
+-        usedBufferCapacity,
+-        buffer->referenceCount);
++    if (buffer->trackedBy == commandBuffer &&
++        buffer->trackedGeneration == commandBuffer->trackingGeneration) {
++        return;
++    }
++    buffer->trackedBy = commandBuffer;
++    buffer->trackedGeneration = commandBuffer->trackingGeneration;
++
++    if (commandBuffer->usedBufferCount == commandBuffer->usedBufferCapacity) {
++        commandBuffer->usedBufferCapacity *= 2;
++        commandBuffer->usedBuffers = SDL_realloc(
++            commandBuffer->usedBuffers,
++            commandBuffer->usedBufferCapacity * sizeof(VulkanBuffer *));
++    }
++    commandBuffer->usedBuffers[commandBuffer->usedBufferCount] = buffer;
++    commandBuffer->usedBufferCount += 1;
++    SDL_AtomicIncRef(&buffer->referenceCount);
+ }
+ 
+ // Use this function when a GPU buffer is part of a transfer operation.
+@@ -9515,6 +9536,7 @@ static bool VULKAN_INTERNAL_AllocateCommandBuffer(
+ 
+     commandBuffer->usedBufferCapacity = 4;
+     commandBuffer->usedBufferCount = 0;
++    commandBuffer->trackingGeneration = 0; // rinku-pzero patch
+     commandBuffer->usedBuffers = SDL_malloc(
+         commandBuffer->usedBufferCapacity * sizeof(VulkanBuffer *));
+ 
+@@ -10607,6 +10629,7 @@ static void VULKAN_INTERNAL_CleanCommandBuffer(
+         (void)SDL_AtomicDecRef(&commandBuffer->usedBuffers[i]->referenceCount);
+     }
+     commandBuffer->usedBufferCount = 0;
++    commandBuffer->trackingGeneration += 1; // rinku-pzero patch
+ 
+     for (Sint32 i = 0; i < commandBuffer->buffersUsedInPendingTransfersCount; i += 1) {
+         (void)SDL_AtomicDecRef(&commandBuffer->buffersUsedInPendingTransfers[i]->usedRegion->allocation->referenceCount);

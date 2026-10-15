@@ -1,0 +1,4 @@
+# Dependency patches must keep LF line endings on every system (Windows
+# checkouts convert text files to CRLF by default, and the patch would then
+# no longer apply to the LF sources it was made from).
+*.patch -text
