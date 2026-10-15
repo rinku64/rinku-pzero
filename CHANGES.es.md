@@ -142,5 +142,6 @@ git diff ec204d7..HEAD
 | `98958f0` | Las opciones y mejoras de las secciones 1, 2 y 3 |
 | `4958d61` | Añade los scripts de ayuda para Linux |
 | `efcee03` | Quita la carpeta sobrante de shaders de macOS de las compilaciones automáticas |
+| `8f98c16` | Muestra el nombre de este port junto al de MikuPan en el menú F1 y en la pantalla de título |
 
 En total: 246 archivos cambiados, 683 líneas añadidas y unas 40 200 quitadas. La mayoría de las líneas quitadas son los archivos de Android y macOS.

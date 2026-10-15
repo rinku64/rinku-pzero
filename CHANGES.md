@@ -142,5 +142,6 @@ git diff ec204d7..HEAD
 | `98958f0` | The options and improvements of sections 1, 2 and 3 |
 | `4958d61` | Adds the helper scripts for Linux |
 | `efcee03` | Removes the leftover macOS shader folder from the automatic builds |
+| `8f98c16` | Shows the name of this port next to MikuPan's in the F1 menu and on the title screen |
 
 In total: 246 files changed, 683 lines added and about 40,200 removed. Most of the removed lines are the Android and macOS files.
