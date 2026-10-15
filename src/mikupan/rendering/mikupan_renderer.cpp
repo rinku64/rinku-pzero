@@ -536,23 +536,37 @@ static void MikuPan_CopyTextureAspectCropRGBA8(const unsigned char *src_rgba,
         crop_y = (src_h - crop_h) / 2;
     }
 
+    /// The source column of each destination column is the same on every row,
+    /// so work it out once instead of dividing for every pixel (this ran in
+    /// the frame that takes a photo). Same sx/sy values as before.
+    int *src_x = (int *)malloc((size_t)dst_w * sizeof(int));
+    if (src_x == NULL)
+    {
+        return;
+    }
+    for (int x = 0; x < dst_w; x++)
+    {
+        int sx = crop_x + (int)(((long long)x * crop_w) / dst_w);
+        if (sx < 0) sx = 0;
+        if (sx >= src_w) sx = src_w - 1;
+        src_x[x] = sx;
+    }
+
     for (int y = 0; y < dst_h; y++)
     {
         int sy = crop_y + (int)(((long long)y * crop_h) / dst_h);
         if (sy < 0) sy = 0;
         if (sy >= src_h) sy = src_h - 1;
 
+        const unsigned char *src_row = src_rgba + (size_t)sy * src_w * 4u;
+        unsigned char *dst_row = dst_rgba + (size_t)y * dst_w * 4u;
         for (int x = 0; x < dst_w; x++)
         {
-            int sx = crop_x + (int)(((long long)x * crop_w) / dst_w);
-            if (sx < 0) sx = 0;
-            if (sx >= src_w) sx = src_w - 1;
-
-            memcpy(dst_rgba + ((size_t)y * dst_w + x) * 4u,
-                   src_rgba + ((size_t)sy * src_w + sx) * 4u,
-                   4);
+            memcpy(dst_row + (size_t)x * 4u, src_row + (size_t)src_x[x] * 4u, 4);
         }
     }
+
+    free(src_x);
 }
 
 static int MikuPan_ReadTextureRGBA8TopLeft(unsigned int texture_id,

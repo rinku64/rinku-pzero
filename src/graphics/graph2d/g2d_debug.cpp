@@ -4,6 +4,7 @@
 
 #include "mikupan/mikupan_memory.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 #include "sce/libpc.h"
@@ -984,6 +985,23 @@ void DrawPerformanceCounter()
 
 void WaitFrameTop(int type)
 {
+    /// MikuPan: on the PS2 this spun until the hardware counter reached the
+    /// start of the next video frame, so heavy work (saving a photo) began at
+    /// a frame boundary. Here the counter is just wall-clock time with no link
+    /// to the port's frames (the frame limiter does the pacing), so the loops
+    /// only burned up to two frames (~33 ms) per call, which made taking a
+    /// photo stutter. MIKUPAN_WAIT_FRAME_TOP=1 restores the original wait.
+    static int wait_enabled = -1;
+    if (wait_enabled < 0)
+    {
+        const char *v = getenv("MIKUPAN_WAIT_FRAME_TOP");
+        wait_enabled = (v != NULL && v[0] == '1') ? 1 : 0;
+    }
+    if (!wait_enabled)
+    {
+        return;
+    }
+
     if (type != 0)
     {
         while ((scePcGetCounter0() / 0x4a2b80 & 1) == 0) {};

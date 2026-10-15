@@ -1989,6 +1989,7 @@ void MikuPan_UiDebugWindowsRender(void)
 
     if (show_frame_time_graph)
     {
+        MikuPan_PerfRequestSections();
         FrameTimeGraph_Draw(&g_frame_graph);
     }
 

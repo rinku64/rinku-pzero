@@ -90,8 +90,12 @@ typedef enum
 
 /* ── Section timing ─────────────────────────────────────────────────── */
 
+/// Returns 0 (not measured) unless the timers are wanted this frame; see
+/// MikuPan_PerfRequestSections. MikuPan_PerfEnd ignores a 0 start.
 Uint64 MikuPan_PerfBegin(void);
 void   MikuPan_PerfEnd(MikuPan_PerfSection sect, Uint64 t0);
+/// Call every frame something shows the section timers (F1 frame graph).
+void   MikuPan_PerfRequestSections(void);
 
 /// Scope helper state. C++ users wrap this in MikuPan_PerfScopeGuard below;
 /// C/GNU users can still use __attribute__((cleanup)).
@@ -106,7 +110,7 @@ struct MikuPan_PerfScopeGuard
     MikuPan_PerfScope scope;
 
     explicit MikuPan_PerfScopeGuard(int section)
-        : scope{SDL_GetPerformanceCounter(), section}
+        : scope{MikuPan_PerfBegin(), section}
     {
     }
 
@@ -135,11 +139,11 @@ extern "C" {
 #define MIKUPAN_PERF_SCOPE(sect) \
     MikuPan_PerfScope MIKUPAN_PERF_SCOPE_PASTE(_perf_scope_, __LINE__) \
         __attribute__((cleanup(MikuPan_PerfScopeEnd))) = \
-        { SDL_GetPerformanceCounter(), (sect) }
+        { MikuPan_PerfBegin(), (sect) }
 #else
 #define MIKUPAN_PERF_SCOPE(sect) \
     MikuPan_PerfScope MIKUPAN_PERF_SCOPE_PASTE(_perf_scope_, __LINE__) = \
-        { SDL_GetPerformanceCounter(), (sect) }; \
+        { MikuPan_PerfBegin(), (sect) }; \
     (void)MIKUPAN_PERF_SCOPE_PASTE(_perf_scope_, __LINE__)
 #endif
 
@@ -221,6 +225,33 @@ typedef enum
 
 #define MIKUPAN_PERF_SKIN_VTYPE_COUNT 256
 
+typedef enum
+{
+    MIKUPAN_PERF_TIME_BUFFER_CREATE = 0, /* SDL_CreateGPUBuffer (new + grow) */
+    MIKUPAN_PERF_TIME_UPLOAD,            /* whole MikuPan_GPUUploadBuffer */
+    MIKUPAN_PERF_TIME_PASS_BEGIN,        /* SDL_BeginGPURenderPass */
+    MIKUPAN_PERF_TIME_CACHE_BUDGET,      /* mesh cache evict_to_budget */
+    MIKUPAN_PERF_TIME_CACHE_INSERT,      /* whole MikuPan_MeshCache_Insert */
+    MIKUPAN_PERF_TIME_SUBMIT,            /* MikuPan_GPUEndFrame */
+    MIKUPAN_PERF_TIME_TRANSFER_POOL,     /* buffer upload falling back to the pool */
+    MIKUPAN_PERF_TIME_SWAPCHAIN,         /* SDL_WaitAndAcquireGPUSwapchainTexture */
+    /* Main-loop phases (main.cpp SDL_AppIterate). */
+    MIKUPAN_PERF_TIME_PHASE_UI,          /* StartFrameUi + mouse + texture flush */
+    MIKUPAN_PERF_TIME_PHASE_MOVIE,       /* PlayMpegEvent */
+    MIKUPAN_PERF_TIME_PHASE_GAME,        /* EiMain + GameMain */
+    MIKUPAN_PERF_TIME_PHASE_DMA,         /* CheckDMATrans + sceGsSyncPath + vfunc */
+    MIKUPAN_PERF_TIME_PHASE_2D,          /* DrawAll2DMes_P2 */
+    MIKUPAN_PERF_TIME_PHASE_FLUSH,       /* FlushModel + ClearTextureCache */
+    MIKUPAN_PERF_TIME_PHASE_SE,          /* SeCtrlMain */
+    MIKUPAN_PERF_TIME_PHASE_END,         /* MikuPan_EndFrame (post, UI, present) */
+    /* New PS2 texture, split by step. */
+    MIKUPAN_PERF_TIME_TEX_DOWNLOAD,      /* MikuPan_GsDownloadTexture (CPU decode) */
+    MIKUPAN_PERF_TIME_TEX_GPU_CREATE,    /* SDL_CreateGPUTexture + samplers */
+    MIKUPAN_PERF_TIME_TEX_UPLOAD,        /* MikuPan_GPUUploadTextureRGBA8 */
+    MIKUPAN_PERF_TIME_READBACK_WAIT,     /* CPU waiting for a GPU -> CPU read (photo) */
+    MIKUPAN_PERF_TIME_COUNT
+} MikuPan_PerfTimeBucket;
+
 typedef struct
 {
     unsigned int frame;
@@ -281,7 +312,17 @@ typedef struct
     int drawgirl_subobj_calls;
     int drawgirl_subobj_total;
     int drawgirl_sort_items;
+    double time_ms[MIKUPAN_PERF_TIME_COUNT];
+    int time_calls[MIKUPAN_PERF_TIME_COUNT];
+    int buffer_slot_mismatch;
 } MikuPan_PerfDiagSnapshot;
+
+/// Timed buckets for the mesh-cache hitch investigation. Only measured while
+/// MIKUPAN_PERF_DIAG is on: MikuPan_PerfTimeBegin returns 0 otherwise and
+/// MikuPan_PerfTimeEnd ignores a 0 start, so normal play pays one branch.
+Uint64 MikuPan_PerfTimeBegin(void);
+void   MikuPan_PerfTimeEnd(int bucket, Uint64 t0);
+void   MikuPan_PerfRecordBufferSlotMismatch(void);
 
 int  MikuPan_PerfDiagIsEnabled(void);
 void MikuPan_PerfDiagSetEnabled(int enabled);

@@ -339,6 +339,63 @@ static int MikuPan_GetUploadRegion(sceGsLoadImage *image_load, int *out_addr, in
     return 1;
 }
 
+/// Fast swizzle for the per-pixel upload/download loops below.
+///
+/// A GS block is 8x8 pixels for PSMCT32, 16x16 for PSMT8 and 32x16 for PSMT4.
+/// Inside one block, a pixel's address is always the address of the block's
+/// first pixel plus an offset that depends only on where the pixel sits inside
+/// the block (page and block id only change between blocks). So the fast loops
+/// call GetPixelAddress* once per block and add the offset from a small table,
+/// instead of running the whole page/block/column calculation for every pixel.
+/// They write and read exactly the same bytes as the original loops, which are
+/// kept below each fast path. MIKUPAN_GS_FAST_SWIZZLE=0 goes back to them.
+namespace
+{
+struct GsIntraBlockTables
+{
+    int ct32[8][8];
+    int t8[16][16];
+    int t4[16][32];
+
+    GsIntraBlockTables()
+    {
+        for (int y = 0; y < 8; y++)
+            for (int x = 0; x < 8; x++)
+                ct32[y][x] = GetPixelAddressPSMCT32(0, 1, x, y)
+                             - GetPixelAddressPSMCT32(0, 1, 0, 0);
+        for (int y = 0; y < 16; y++)
+            for (int x = 0; x < 16; x++)
+                t8[y][x] = GetPixelAddressPSMT8(0, 1, x, y)
+                           - GetPixelAddressPSMT8(0, 1, 0, 0);
+        for (int y = 0; y < 16; y++)
+            for (int x = 0; x < 32; x++)
+                t4[y][x] = GetPixelAddressPSMT4(0, 1, x, y)
+                           - GetPixelAddressPSMT4(0, 1, 0, 0);
+    }
+};
+
+const GsIntraBlockTables &GsIntra()
+{
+    static const GsIntraBlockTables tables;
+    return tables;
+}
+
+bool GsFastSwizzleEnabled()
+{
+    static const bool enabled = []
+    {
+        const char *v = getenv("MIKUPAN_GS_FAST_SWIZZLE");
+        const bool on = !(v != nullptr && v[0] == '0');
+        if (!on)
+        {
+            spdlog::info("MIKUPAN_GS_FAST_SWIZZLE=0: using the per-pixel GS swizzle");
+        }
+        return on;
+    }();
+    return enabled;
+}
+}// namespace
+
 GS::GSHelper::GSHelper()
 {
     mem_.resize(4 * 1024 * 1024);// 4 MB
@@ -348,6 +405,28 @@ void MIKUPAN_OPTIMIZE_O3 GS::GSHelper::UploadPSMCT32(int dbp, int dbw, int dsax,
                                  int rrh, const uint8_t *inbuf)
 {
     int src_addr = 0;
+
+    if (GsFastSwizzleEnabled())
+    {
+        char *mem = mem_.data();
+        const int x_end = dsax + rrw;
+        for (int y = dsay; y < dsay + rrh; ++y)
+        {
+            const int *intra = GsIntra().ct32[y & 7];
+            for (int x = dsax; x < x_end;)
+            {
+                const int xb = x & ~7;
+                const int base = GetPixelAddressPSMCT32(dbp, dbw, xb, y & ~7);
+                const int stop = x_end < xb + 8 ? x_end : xb + 8;
+                for (; x < stop; ++x)
+                {
+                    memcpy(mem + base + intra[x & 7], inbuf + src_addr, 4);
+                    src_addr += 0x04;
+                }
+            }
+        }
+        return;
+    }
 
     for (int y = dsay; y < dsay + rrh; ++y)
     {
@@ -385,6 +464,27 @@ void MIKUPAN_OPTIMIZE_O3 GS::GSHelper::UploadPSMT8(int dbp, int dbw, int dsax, i
 {
     int src_addr = 0;
 
+    if (GsFastSwizzleEnabled())
+    {
+        char *mem = mem_.data();
+        const int x_end = dsax + rrw;
+        for (int y = dsay; y < dsay + rrh; ++y)
+        {
+            const int *intra = GsIntra().t8[y & 15];
+            for (int x = dsax; x < x_end;)
+            {
+                const int xb = x & ~15;
+                const int base = GetPixelAddressPSMT8(dbp, dbw, xb, y & ~15);
+                const int stop = x_end < xb + 16 ? x_end : xb + 16;
+                for (; x < stop; ++x)
+                {
+                    mem[base + intra[x & 15]] = inbuf[src_addr++];
+                }
+            }
+        }
+        return;
+    }
+
     for (int y = dsay; y < dsay + rrh; ++y)
     {
         for (int x = dsax; x < dsax + rrw; ++x)
@@ -399,6 +499,30 @@ void MIKUPAN_OPTIMIZE_O3 GS::GSHelper::UploadPSMT4(int dbp, int dbw, int dsax, i
                                int rrh, const uint8_t *inbuf)
 {
     int src_addr = 0;
+
+    if (GsFastSwizzleEnabled())
+    {
+        char *mem = mem_.data();
+        const int x_end = dsax + rrw;
+        for (int y = dsay; y < dsay + rrh; ++y)
+        {
+            const int *intra = GsIntra().t4[y & 15];
+            for (int x = dsax; x < x_end;)
+            {
+                const int xb = x & ~31;
+                const int base = GetPixelAddressPSMT4(dbp, dbw, xb, y & ~15);
+                const int stop = x_end < xb + 32 ? x_end : xb + 32;
+                for (; x < stop; ++x)
+                {
+                    const int addr = base + intra[x & 31];
+                    const int src_nibble = (inbuf[src_addr >> 1] >> ((src_addr & 0x01) << 2)) & 0x0F;
+                    mem[addr >> 1] = (src_nibble << ((addr & 0x01) << 2)) | (mem[addr >> 1] & (0xF0 >> ((addr & 0x01) << 2)));
+                    src_addr++;
+                }
+            }
+        }
+        return;
+    }
 
     for (int y = dsay; y < dsay + rrh; ++y)
     {
@@ -416,6 +540,28 @@ void MIKUPAN_OPTIMIZE_O3 GS::GSHelper::DownloadPSMCT32(unsigned char* outbuf, in
                                                    int dsay, int rrw, int rrh)
 {
     int dst_addr = 0;
+
+    if (GsFastSwizzleEnabled())
+    {
+        const char *mem = mem_.data();
+        const int x_end = dsax + rrw;
+        for (int y = dsay; y < dsay + rrh; ++y)
+        {
+            const int *intra = GsIntra().ct32[y & 7];
+            for (int x = dsax; x < x_end;)
+            {
+                const int xb = x & ~7;
+                const int base = GetPixelAddressPSMCT32(dbp, dbw, xb, y & ~7);
+                const int stop = x_end < xb + 8 ? x_end : xb + 8;
+                for (; x < stop; ++x)
+                {
+                    memcpy(outbuf + dst_addr, mem + base + intra[x & 7], 4);
+                    dst_addr += 0x04;
+                }
+            }
+        }
+        return;
+    }
 
     for (int y = dsay; y < dsay + rrh; ++y)
     {
@@ -486,6 +632,49 @@ void MIKUPAN_OPTIMIZE_O3 GS::GSHelper::DownloadImagePSMT8(unsigned char* outbuf,
 {
     int dst_addr = 0;
 
+    if (GsFastSwizzleEnabled())
+    {
+        /// Resolve all 256 palette colours once instead of once per pixel.
+        /// Only the low 8 bits of the (signed char) index matter below.
+        unsigned char clut[256][4];
+        for (int i = 0; i < 256; i++)
+        {
+            int cy = (i & 0xE0) >> 4;
+            int cx = i & 0x07;
+            if (i & 0x08)
+                cy++;
+            if (i & 0x10)
+                cx += 8;
+            const int p = GetPixelAddressPSMCT32(cbp, cbw, cx, cy);
+            clut[i][0] = (unsigned char)mem_[p + 0x00];
+            clut[i][1] = (unsigned char)mem_[p + 0x01];
+            clut[i][2] = (unsigned char)mem_[p + 0x02];
+            clut[i][3] = alpha_reg >= 0 ? (unsigned char)alpha_reg
+                                        : (unsigned char)mem_[p + 0x03];
+        }
+
+        const char *mem = mem_.data();
+        const int x_end = dsax + rrw;
+        for (int y = dsay; y < dsay + rrh; ++y)
+        {
+            const int *intra = GsIntra().t8[y & 15];
+            for (int x = dsax; x < x_end;)
+            {
+                const int xb = x & ~15;
+                const int base = GetPixelAddressPSMT8(dbp, dbw, xb, y & ~15);
+                const int stop = x_end < xb + 16 ? x_end : xb + 16;
+                for (; x < stop; ++x)
+                {
+                    const unsigned char index =
+                        (unsigned char)mem[base + intra[x & 15]];
+                    memcpy(outbuf + dst_addr, clut[index], 4);
+                    dst_addr += 4;
+                }
+            }
+        }
+        return;
+    }
+
     for (int y = dsay; y < dsay + rrh; ++y)
     {
         for (int x = dsax; x < dsax + rrw; ++x)
@@ -528,6 +717,44 @@ void MIKUPAN_OPTIMIZE_O3 GS::GSHelper::DownloadImagePSMT4(unsigned char* outbuf,
                                                       int alpha_reg)
 {
     int dst_addr = 0;
+
+    if (GsFastSwizzleEnabled())
+    {
+        /// Resolve the 16 palette colours once instead of once per pixel.
+        unsigned char clut[16][4];
+        for (int i = 0; i < 16; i++)
+        {
+            const int cy = ((i >> 3) & 0x01) + (csa & 0x0E);
+            const int cx = (i & 0x07) + ((csa & 0x01) << 3);
+            const int p = GetPixelAddressPSMCT32(cbp, cbw, cx, cy);
+            clut[i][0] = (unsigned char)mem_[p + 0x00];
+            clut[i][1] = (unsigned char)mem_[p + 0x01];
+            clut[i][2] = (unsigned char)mem_[p + 0x02];
+            clut[i][3] = alpha_reg >= 0 ? (unsigned char)alpha_reg
+                                        : (unsigned char)mem_[p + 0x03];
+        }
+
+        const char *mem = mem_.data();
+        const int x_end = dsax + rrw;
+        for (int y = dsay; y < dsay + rrh; ++y)
+        {
+            const int *intra = GsIntra().t4[y & 15];
+            for (int x = dsax; x < x_end;)
+            {
+                const int xb = x & ~31;
+                const int base = GetPixelAddressPSMT4(dbp, dbw, xb, y & ~15);
+                const int stop = x_end < xb + 32 ? x_end : xb + 32;
+                for (; x < stop; ++x)
+                {
+                    const int addr = base + intra[x & 31];
+                    const int index = (mem[addr >> 1] >> ((addr & 0x01) << 2)) & 0x0F;
+                    memcpy(outbuf + dst_addr, clut[index], 4);
+                    dst_addr += 4;
+                }
+            }
+        }
+        return;
+    }
 
     for (int y = dsay; y < dsay + rrh; ++y)
     {

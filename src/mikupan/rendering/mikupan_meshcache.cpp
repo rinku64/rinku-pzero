@@ -7,6 +7,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "xxhash.h"
+
 #define MIKUPAN_MESHCACHE_BUCKETS 1024
 
 /// GPU-memory budget for cached mesh buffers. When exceeded, the least-recently
@@ -179,6 +181,7 @@ static int cache_limits_exceeded(unsigned int buffers_needed)
 /// make room before creating the new entry's VBOs/IBO.
 static void evict_to_budget(unsigned int buffers_needed)
 {
+    Uint64 perf_t0 = MikuPan_PerfTimeBegin();
     while (cache_limits_exceeded(buffers_needed))
     {
         if (!evict_lru_entry())
@@ -186,6 +189,7 @@ static void evict_to_budget(unsigned int buffers_needed)
             break; /* nothing evictable left (only the in-use entry remains) */
         }
     }
+    MikuPan_PerfTimeEnd(MIKUPAN_PERF_TIME_CACHE_BUDGET, perf_t0);
 }
 
 static unsigned int create_cache_buffer(unsigned int size,
@@ -231,7 +235,20 @@ MikuPan_MeshCacheEntry *MikuPan_MeshCache_Lookup(void *pPUHead, int kind)
     return NULL;
 }
 
+static MikuPan_MeshCacheEntry *MeshCache_InsertImpl(
+    void *pPUHead, void *sgd_top, int pipeline_type, int kind);
+
 MikuPan_MeshCacheEntry *MikuPan_MeshCache_Insert(
+    void *pPUHead, void *sgd_top, int pipeline_type, int kind)
+{
+    Uint64 perf_t0 = MikuPan_PerfTimeBegin();
+    MikuPan_MeshCacheEntry *e =
+        MeshCache_InsertImpl(pPUHead, sgd_top, pipeline_type, kind);
+    MikuPan_PerfTimeEnd(MIKUPAN_PERF_TIME_CACHE_INSERT, perf_t0);
+    return e;
+}
+
+static MikuPan_MeshCacheEntry *MeshCache_InsertImpl(
     void *pPUHead, void *sgd_top, int pipeline_type, int kind)
 {
     if (!g_initialised) MikuPan_MeshCache_Init();
@@ -353,16 +370,10 @@ void MikuPan_MeshCache_UploadIbo(MikuPan_MeshCacheEntry *entry,
 
 static unsigned long long meshcache_hash(const void *data, long long size)
 {
-    /// FNV-1a over the raw bytes. Cheap (memory-bandwidth bound) relative to the
-    /// GPU upload + render-pass teardown it lets us skip.
-    const unsigned char *p = (const unsigned char *)data;
-    unsigned long long h = 1469598103934665603ULL;
-    for (long long i = 0; i < size; i++)
-    {
-        h ^= (unsigned long long)p[i];
-        h *= 1099511628211ULL;
-    }
-    return h;
+    /// XXH3 over the raw bytes. It replaced a byte-at-a-time FNV-1a that took
+    /// ~4.5% of the main thread in a profile; the hash only decides whether
+    /// the VBO already holds these exact bytes, and XXH3 is also 64-bit.
+    return (unsigned long long)XXH3_64bits(data, (size_t)size);
 }
 
 void MikuPan_MeshCache_StreamVbo(MikuPan_MeshCacheEntry *entry,

@@ -222,7 +222,9 @@ static MikuPan_TextureInfo *MikuPan_CreateGLTextureInternal(sceGsTex0 *tex0,
     int height = 1 << tex0->TH;
 
     uint64_t hash = 0;
+    Uint64 perf_t0 = MikuPan_PerfTimeBegin();
     void *pixels = MikuPan_GsDownloadTexture(tex0, &hash);
+    MikuPan_PerfTimeEnd(MIKUPAN_PERF_TIME_TEX_DOWNLOAD, perf_t0);
 
     if (hash == 0 || pixels == NULL)
     {

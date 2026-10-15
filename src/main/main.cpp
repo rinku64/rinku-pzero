@@ -16,6 +16,7 @@
 #include "graphics/graph3d/gra3d.h"
 #include "os/eeiop/adpcm/ea_cmd.h"
 #include "mikupan/rendering/mikupan_renderer.h"
+#include "mikupan/rendering/mikupan_profiler.h"
 
 #define SDL_MAIN_USE_CALLBACKS 1  /* use the callbacks instead of main() */
 #include "iop/adpcm/iopadpcm.h"
@@ -192,10 +193,14 @@ SDL_AppResult SDL_AppIterate(void *appstate)
     MikuPan_ServiceMissingDataFolderDialog();
 
     MikuPan_Clear();
+
+    /* Phase timers for MIKUPAN_PERF_DIAG (0 = off, and then they cost a branch). */
+    Uint64 perf_t0 = MikuPan_PerfTimeBegin();
     MikuPan_StartFrameUi();
     MikuPan_LegacyMouseBeginFrame();
 
     MikuPan_FlushTextureCache();
+    MikuPan_PerfTimeEnd(MIKUPAN_PERF_TIME_PHASE_UI, perf_t0);
 
     if (!mikupan_game_initialized)
     {
@@ -210,17 +215,35 @@ SDL_AppResult SDL_AppIterate(void *appstate)
     
     if (!SoftResetChk())
     {
-        if (!PlayMpegEvent())
+        perf_t0 = MikuPan_PerfTimeBegin();
+        const int movie_playing = PlayMpegEvent();
+        MikuPan_PerfTimeEnd(MIKUPAN_PERF_TIME_PHASE_MOVIE, perf_t0);
+
+        if (!movie_playing)
         {
+            perf_t0 = MikuPan_PerfTimeBegin();
             EiMain();
             GameMain();
+            MikuPan_PerfTimeEnd(MIKUPAN_PERF_TIME_PHASE_GAME, perf_t0);
+
+            perf_t0 = MikuPan_PerfTimeBegin();
             CheckDMATrans();
             sceGsSyncPath(0, 0);
             vfunc();
+            MikuPan_PerfTimeEnd(MIKUPAN_PERF_TIME_PHASE_DMA, perf_t0);
+
+            perf_t0 = MikuPan_PerfTimeBegin();
             DrawAll2DMes_P2();
+            MikuPan_PerfTimeEnd(MIKUPAN_PERF_TIME_PHASE_2D, perf_t0);
+
+            perf_t0 = MikuPan_PerfTimeBegin();
             FlushModel(1);
             ClearTextureCache();
+            MikuPan_PerfTimeEnd(MIKUPAN_PERF_TIME_PHASE_FLUSH, perf_t0);
+
+            perf_t0 = MikuPan_PerfTimeBegin();
             SeCtrlMain();
+            MikuPan_PerfTimeEnd(MIKUPAN_PERF_TIME_PHASE_SE, perf_t0);
         }
         else
         {
@@ -238,7 +261,9 @@ SDL_AppResult SDL_AppIterate(void *appstate)
      * menu, soft reset, etc.). */
     MikuPan_FinderMouseUpdate();
 
+    perf_t0 = MikuPan_PerfTimeBegin();
     MikuPan_EndFrame();
+    MikuPan_PerfTimeEnd(MIKUPAN_PERF_TIME_PHASE_END, perf_t0);
 
     MikuPan_FrameLimiter_Wait(&frame_limiter);
 

@@ -5,8 +5,12 @@
 #include "mikupan_pipeline.h"
 #include "mikupan_gpu.h"
 #include "mikupan/debug/mikupan_logging_c.h"
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#if defined(__linux__)
+#include <sched.h>
+#endif
 
 /// Per-section CPU timers — accumulate time spent in each high-level area of
 /// rendering. Reset at frame start; sampled by the perf graph from the *last*
@@ -324,6 +328,34 @@ const char *MikuPan_PerfDiagSkinRejectName(int reason)
     }
 }
 
+/// Log which CPU core the game thread is on and that core's current clock,
+/// so slow frames can be matched against the CPU slowing down to save power.
+/// Linux only, diagnostic only (one small sysfs read per logged frame).
+static void PerfDiagLogCpuClock(void)
+{
+#if defined(__linux__)
+    int cpu = sched_getcpu();
+    long khz = -1;
+    if (cpu >= 0)
+    {
+        char path[96];
+        snprintf(path, sizeof(path),
+                 "/sys/devices/system/cpu/cpu%d/cpufreq/scaling_cur_freq", cpu);
+        FILE *f = fopen(path, "r");
+        if (f != NULL)
+        {
+            if (fscanf(f, "%ld", &khz) != 1)
+            {
+                khz = -1;
+            }
+            fclose(f);
+        }
+    }
+    info_log("[PERFDIAG] cpuclock core=%d mhz=%ld", cpu,
+             khz > 0 ? khz / 1000 : -1);
+#endif
+}
+
 static void PerfDiagMaybeLog(void)
 {
     if (!MikuPan_PerfDiagIsEnabled() || !MikuPan_PerfDiagLogEnabled() || g_perf_diag.frame == 0)
@@ -442,6 +474,60 @@ static void PerfDiagMaybeLog(void)
              g_perf_diag.drawgirl_subobj_total,
              g_perf_diag.drawgirl_sort_items);
 
+    info_log("[PERFDIAG] timing create=%.3fms/%d upload=%.3fms/%d pass_begin=%.3fms/%d cache_budget=%.3fms/%d cache_insert=%.3fms/%d submit=%.3fms/%d pool=%.3fms/%d slot_mismatch=%d",
+             g_perf_diag.time_ms[MIKUPAN_PERF_TIME_BUFFER_CREATE],
+             g_perf_diag.time_calls[MIKUPAN_PERF_TIME_BUFFER_CREATE],
+             g_perf_diag.time_ms[MIKUPAN_PERF_TIME_UPLOAD],
+             g_perf_diag.time_calls[MIKUPAN_PERF_TIME_UPLOAD],
+             g_perf_diag.time_ms[MIKUPAN_PERF_TIME_PASS_BEGIN],
+             g_perf_diag.time_calls[MIKUPAN_PERF_TIME_PASS_BEGIN],
+             g_perf_diag.time_ms[MIKUPAN_PERF_TIME_CACHE_BUDGET],
+             g_perf_diag.time_calls[MIKUPAN_PERF_TIME_CACHE_BUDGET],
+             g_perf_diag.time_ms[MIKUPAN_PERF_TIME_CACHE_INSERT],
+             g_perf_diag.time_calls[MIKUPAN_PERF_TIME_CACHE_INSERT],
+             g_perf_diag.time_ms[MIKUPAN_PERF_TIME_SUBMIT],
+             g_perf_diag.time_calls[MIKUPAN_PERF_TIME_SUBMIT],
+             g_perf_diag.time_ms[MIKUPAN_PERF_TIME_TRANSFER_POOL],
+             g_perf_diag.time_calls[MIKUPAN_PERF_TIME_TRANSFER_POOL],
+             g_perf_diag.buffer_slot_mismatch);
+
+    info_log("[PERFDIAG] texture download=%.3fms/%d gpu_create=%.3fms/%d upload=%.3fms/%d readback_wait=%.3fms/%d",
+             g_perf_diag.time_ms[MIKUPAN_PERF_TIME_TEX_DOWNLOAD],
+             g_perf_diag.time_calls[MIKUPAN_PERF_TIME_TEX_DOWNLOAD],
+             g_perf_diag.time_ms[MIKUPAN_PERF_TIME_TEX_GPU_CREATE],
+             g_perf_diag.time_calls[MIKUPAN_PERF_TIME_TEX_GPU_CREATE],
+             g_perf_diag.time_ms[MIKUPAN_PERF_TIME_TEX_UPLOAD],
+             g_perf_diag.time_calls[MIKUPAN_PERF_TIME_TEX_UPLOAD],
+             g_perf_diag.time_ms[MIKUPAN_PERF_TIME_READBACK_WAIT],
+             g_perf_diag.time_calls[MIKUPAN_PERF_TIME_READBACK_WAIT]);
+
+    PerfDiagLogCpuClock();
+
+    info_log("[PERFDIAG] phase ui=%.3f movie=%.3f game=%.3f dma=%.3f 2d=%.3f flush=%.3f se=%.3f end=%.3f swapchain=%.3f",
+             g_perf_diag.time_ms[MIKUPAN_PERF_TIME_PHASE_UI],
+             g_perf_diag.time_ms[MIKUPAN_PERF_TIME_PHASE_MOVIE],
+             g_perf_diag.time_ms[MIKUPAN_PERF_TIME_PHASE_GAME],
+             g_perf_diag.time_ms[MIKUPAN_PERF_TIME_PHASE_DMA],
+             g_perf_diag.time_ms[MIKUPAN_PERF_TIME_PHASE_2D],
+             g_perf_diag.time_ms[MIKUPAN_PERF_TIME_PHASE_FLUSH],
+             g_perf_diag.time_ms[MIKUPAN_PERF_TIME_PHASE_SE],
+             g_perf_diag.time_ms[MIKUPAN_PERF_TIME_PHASE_END],
+             g_perf_diag.time_ms[MIKUPAN_PERF_TIME_SWAPCHAIN]);
+
+    info_log("[PERFDIAG] sect mesh=%.3f sprite=%.3f batch=%.3f drawui=%.3f renderui=%.3f draw=%.3f state=%.3f tex_hash=%.3f tex_create=%.3f skin=%.3f coord=%.3f light=%.3f",
+             g_perf_section_ms_curr[PERF_SECT_MESH_RENDER],
+             g_perf_section_ms_curr[PERF_SECT_SPRITE_RENDER],
+             g_perf_section_ms_curr[PERF_SECT_BATCH_FLUSH],
+             g_perf_section_ms_curr[PERF_SECT_DRAWUI],
+             g_perf_section_ms_curr[PERF_SECT_RENDERUI],
+             g_perf_section_ms_curr[PERF_SECT_DRAW_SUBMIT],
+             g_perf_section_ms_curr[PERF_SECT_STATE_CHANGE],
+             g_perf_section_ms_curr[PERF_SECT_TEX_HASH],
+             g_perf_section_ms_curr[PERF_SECT_TEX_CREATE],
+             g_perf_section_ms_curr[PERF_SECT_SKIN_PREP],
+             g_perf_section_ms_curr[PERF_SECT_COORD_CALC],
+             g_perf_section_ms_curr[PERF_SECT_LIGHT_SETUP]);
+
     for (int i = 0; i < MIKUPAN_PERF_UPLOAD_COUNT; i++)
     {
         if (g_perf_diag.upload_counts[i] == 0)
@@ -510,6 +596,32 @@ void MikuPan_PerfRecordGpuUpload(unsigned int buffer_id, unsigned int size, int 
     g_perf_diag.gpu_upload_flushes += flushed_render_pass ? 1 : 0;
     g_perf_diag.upload_counts[context]++;
     g_perf_diag.upload_bytes[context] += size;
+}
+
+Uint64 MikuPan_PerfTimeBegin(void)
+{
+    if (!MikuPan_PerfDiagIsEnabled())
+    {
+        return 0;
+    }
+    return SDL_GetPerformanceCounter();
+}
+
+void MikuPan_PerfTimeEnd(int bucket, Uint64 t0)
+{
+    if (t0 == 0 || bucket < 0 || bucket >= MIKUPAN_PERF_TIME_COUNT)
+    {
+        return;
+    }
+    Uint64 t1 = SDL_GetPerformanceCounter();
+    g_perf_diag.time_ms[bucket] +=
+        (double)(t1 - t0) * 1000.0 / (double)SDL_GetPerformanceFrequency();
+    g_perf_diag.time_calls[bucket]++;
+}
+
+void MikuPan_PerfRecordBufferSlotMismatch(void)
+{
+    g_perf_diag.buffer_slot_mismatch++;
 }
 
 void MikuPan_PerfRecordRenderPassFlush(void)
@@ -661,13 +773,34 @@ void MikuPan_PerfRecordDrawGirlSubObjItem(int index)
 
 /* ── Section timing ─────────────────────────────────────────────────── */
 
+/// Section timers read the clock twice per mesh, texture bind and draw, which
+/// added up to ~7% of the main thread in a profile. They only run while
+/// someone looks at them: MIKUPAN_PERF_DIAG, the F1 frame-time graph (it calls
+/// MikuPan_PerfRequestSections every frame it is open) or the draw capture.
+/// A 0 start time means "not measured" and the end calls ignore it.
+static int g_perf_sections_enabled = 0;
+static int g_perf_sections_requested = 0;
+
+void MikuPan_PerfRequestSections(void)
+{
+    g_perf_sections_requested = 1;
+}
+
 Uint64 MikuPan_PerfBegin(void)
 {
+    if (!g_perf_sections_enabled)
+    {
+        return 0;
+    }
     return SDL_GetPerformanceCounter();
 }
 
 void MikuPan_PerfEnd(MikuPan_PerfSection sect, Uint64 t0)
 {
+    if (t0 == 0)
+    {
+        return;
+    }
     Uint64 t1 = SDL_GetPerformanceCounter();
     g_perf_section_ms_curr[sect] +=
         (double)(t1 - t0) * 1000.0 / (double)SDL_GetPerformanceFrequency();
@@ -675,6 +808,10 @@ void MikuPan_PerfEnd(MikuPan_PerfSection sect, Uint64 t0)
 
 void MikuPan_PerfScopeEnd(MikuPan_PerfScope *s)
 {
+    if (s->t0 == 0)
+    {
+        return;
+    }
     Uint64 t1 = SDL_GetPerformanceCounter();
     g_perf_section_ms_curr[s->section] +=
         (double)(t1 - s->t0) * 1000.0 / (double)SDL_GetPerformanceFrequency();
@@ -750,13 +887,17 @@ void MikuPan_TimedDrawElements(GLenum mode, GLsizei count, GLenum type, const vo
     int draw_index = g_drawcap_curr_index++;
     int skip = (g_drawcap_isolate >= 0 && draw_index != g_drawcap_isolate);
 
-    Uint64 t0 = SDL_GetPerformanceCounter();
+    Uint64 t0 = MikuPan_PerfBegin();
     if (!skip)
     {
         MikuPan_GPUDrawElements(mode, count, type, indices);
     }
-    Uint64 t1 = SDL_GetPerformanceCounter();
-    double ms = (double)(t1 - t0) * 1000.0 / (double)SDL_GetPerformanceFrequency();
+    double ms = 0.0;
+    if (t0 != 0)
+    {
+        Uint64 t1 = SDL_GetPerformanceCounter();
+        ms = (double)(t1 - t0) * 1000.0 / (double)SDL_GetPerformanceFrequency();
+    }
     if (!skip)
     {
         g_perf_section_ms_curr[PERF_SECT_DRAW_SUBMIT] += ms;
@@ -785,13 +926,17 @@ void MikuPan_TimedDrawArrays(GLenum mode, GLint first, GLsizei count)
     int draw_index = g_drawcap_curr_index++;
     int skip = (g_drawcap_isolate >= 0 && draw_index != g_drawcap_isolate);
 
-    Uint64 t0 = SDL_GetPerformanceCounter();
+    Uint64 t0 = MikuPan_PerfBegin();
     if (!skip)
     {
         MikuPan_GPUDrawArrays(mode, first, count);
     }
-    Uint64 t1 = SDL_GetPerformanceCounter();
-    double ms = (double)(t1 - t0) * 1000.0 / (double)SDL_GetPerformanceFrequency();
+    double ms = 0.0;
+    if (t0 != 0)
+    {
+        Uint64 t1 = SDL_GetPerformanceCounter();
+        ms = (double)(t1 - t0) * 1000.0 / (double)SDL_GetPerformanceFrequency();
+    }
     if (!skip)
     {
         g_perf_section_ms_curr[PERF_SECT_DRAW_SUBMIT] += ms;
@@ -865,6 +1010,11 @@ void MikuPan_PerfResetFrame(void)
         g_perf_section_ms_last[i] = g_perf_section_ms_curr[i];
         g_perf_section_ms_curr[i] = 0.0;
     }
+
+    g_perf_sections_enabled = MikuPan_PerfDiagIsEnabled()
+                              || g_perf_sections_requested
+                              || g_drawcap_enabled;
+    g_perf_sections_requested = 0;
 
     g_state_changes_curr = 0;
     g_draw_calls_curr    = 0;

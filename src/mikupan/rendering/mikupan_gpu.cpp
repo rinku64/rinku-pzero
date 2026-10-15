@@ -194,6 +194,100 @@ static SDL_GPUTransferBuffer* AcquireUploadTransfer(unsigned int size)
     return buf;
 }
 
+/// Per-frame upload ring for MikuPan_GPUUploadBuffer. The pool above hands out
+/// each transfer buffer at most once per frame, so a frame that uploads
+/// hundreds of new meshes (a ghost or the camera appearing) created hundreds
+/// of transfer buffers on the spot, and the trim below freed them again after
+/// ~10 s, so the hitch came back every time. The ring is one transfer buffer
+/// that each upload writes at its own offset. The first map of a frame asks
+/// SDL to cycle (it switches to an idle copy if the GPU still reads last
+/// frame's data); later maps in the same frame reuse it and write to regions
+/// nothing has used yet. Uploads that do not fit fall back to the pool.
+/// MIKUPAN_UPLOAD_RING=0 turns the ring off.
+#define MIKUPAN_UPLOAD_RING_SIZE (8u * 1024u * 1024u)
+#define MIKUPAN_UPLOAD_RING_ALIGN 16u
+/// Texture copies start on a 512-byte boundary: D3D12 needs that for
+/// buffer-to-texture copies (Vulkan only needs the texel size).
+#define MIKUPAN_UPLOAD_RING_TEXTURE_ALIGN 512u
+
+static void ReleaseSharedSamplers(void);
+
+static SDL_GPUTransferBuffer* g_upload_ring = NULL;
+static unsigned int g_upload_ring_offset = 0;
+static int g_upload_ring_cycled = 0;
+static int g_upload_ring_enabled = -1;
+
+static void ResetUploadRingForFrame(void)
+{
+    g_upload_ring_offset = 0;
+    g_upload_ring_cycled = 0;
+}
+
+/// Copy `data` into the ring. Returns 1 and sets the transfer buffer and
+/// offset to copy from, or 0 when the caller must use the pool instead.
+static int StageUploadInRing(const void* data, unsigned int size,
+                             unsigned int align,
+                             SDL_GPUTransferBuffer** out_transfer,
+                             unsigned int* out_offset)
+{
+    if (g_upload_ring_enabled < 0)
+    {
+        const char* v = getenv("MIKUPAN_UPLOAD_RING");
+        g_upload_ring_enabled = (v != NULL && v[0] == '0') ? 0 : 1;
+        if (!g_upload_ring_enabled)
+        {
+            info_log("MIKUPAN_UPLOAD_RING=0: buffer uploads use the transfer pool only");
+        }
+    }
+
+    if (!g_upload_ring_enabled || size > MIKUPAN_UPLOAD_RING_SIZE)
+    {
+        return 0;
+    }
+
+    /* align is a power of two (16 or 512). */
+    unsigned int offset = (g_upload_ring_offset + align - 1u) & ~(align - 1u);
+    if (offset > MIKUPAN_UPLOAD_RING_SIZE)
+    {
+        return 0;
+    }
+    if (offset > MIKUPAN_UPLOAD_RING_SIZE - size)
+    {
+        return 0; /* ring full for this frame */
+    }
+
+    if (g_upload_ring == NULL)
+    {
+        SDL_GPUTransferBufferCreateInfo info{};
+        info.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+        info.size = MIKUPAN_UPLOAD_RING_SIZE;
+        g_upload_ring = SDL_CreateGPUTransferBuffer(g_device, &info);
+        if (g_upload_ring == NULL)
+        {
+            info_log("Upload ring creation failed, using the transfer pool: %s",
+                     SDL_GetError());
+            g_upload_ring_enabled = 0;
+            return 0;
+        }
+    }
+
+    Uint8* mapped = (Uint8*) SDL_MapGPUTransferBuffer(
+        g_device, g_upload_ring, g_upload_ring_cycled ? false : true);
+    if (mapped == NULL)
+    {
+        return 0;
+    }
+    g_upload_ring_cycled = 1;
+
+    memcpy(mapped + offset, data, size);
+    SDL_UnmapGPUTransferBuffer(g_device, g_upload_ring);
+
+    g_upload_ring_offset = offset + size;
+    *out_transfer = g_upload_ring;
+    *out_offset = offset;
+    return 1;
+}
+
 /// Free pool buffers idle for a long time so a one-off heavy area doesn't pin
 /// transfer memory forever. Called once per frame.
 static void TrimUploadTransferPool(void)
@@ -214,6 +308,14 @@ static void TrimUploadTransferPool(void)
 }
 
 static GPUBufferEntry g_buffers[MIKUPAN_GPU_MAX_BUFFERS];
+
+/// Number of live g_buffers slots (buffer or cpu_data set), kept in step by
+/// every create/release so MikuPan_GPUGetFreeBufferSlotCount does not have to
+/// walk all 8191 slots. The mesh cache asks for it on every upload, which made
+/// a frame full of new meshes scan the table millions of times.
+/// MIKUPAN_BUFFER_SLOT_SCAN=1 goes back to the old full scan.
+static unsigned int g_live_buffer_count = 0;
+static int g_buffer_slot_scan = -1;
 static GPUTextureEntry g_textures[MIKUPAN_GPU_MAX_TEXTURES];
 static GPUVaoEntry g_vaos[MIKUPAN_GPU_MAX_VAOS];
 static GPUPipelineEntry g_pipeline_cache[MIKUPAN_GPU_MAX_PIPELINES];
@@ -779,6 +881,8 @@ void MikuPan_GPUShutdown(void)
             g_fallback_sampler = NULL;
         }
 
+        ReleaseSharedSamplers();
+
         if (g_fallback_texture != NULL)
         {
             SDL_ReleaseGPUTexture(g_device, g_fallback_texture);
@@ -794,6 +898,13 @@ void MikuPan_GPUShutdown(void)
         }
 
         g_xfer_pool_count = 0;
+
+        if (g_upload_ring != NULL)
+        {
+            SDL_ReleaseGPUTransferBuffer(g_device, g_upload_ring);
+            g_upload_ring = NULL;
+        }
+
         SDL_ReleaseWindowFromGPUDevice(g_device, g_window);
         SDL_DestroyGPUDevice(g_device);
     }
@@ -953,6 +1064,7 @@ void MikuPan_GPUBeginFrame(void)
     g_target_initialized = 0;
     g_gpu_frame++;
     TrimUploadTransferPool();
+    ResetUploadRingForFrame();
 }
 
 void MikuPan_GPUFlushRenderPass(void)
@@ -972,6 +1084,17 @@ void MikuPan_GPUFlushRenderPass(void)
 
 void MikuPan_GPUEndFrame(void)
 {
+    Uint64 perf_t0 = MikuPan_PerfTimeBegin();
+
+    /// While diagnosing, cross-check the live-slot counter against a full
+    /// scan once per frame so any create/release path that forgets to keep
+    /// it in step shows up as slot_mismatch in the [PERFDIAG] log.
+    if (perf_t0 != 0 &&
+        MikuPan_GPUGetLiveBufferCount() != g_live_buffer_count)
+    {
+        MikuPan_PerfRecordBufferSlotMismatch();
+    }
+
     MikuPan_GPUFlushRenderPass();
     FlushDepthQueryQueuedRequests();
 
@@ -999,6 +1122,7 @@ void MikuPan_GPUEndFrame(void)
 
     g_cmd = NULL;
     g_swapchain = NULL;
+    MikuPan_PerfTimeEnd(MIKUPAN_PERF_TIME_SUBMIT, perf_t0);
 }
 
 static void ResolveSceneTexture(int preserve_msaa)
@@ -1735,7 +1859,9 @@ unsigned int MikuPan_GPUCreateBuffer(unsigned int size,
     SDL_GPUBufferCreateInfo info = {};
     info.usage = BufferUsageFromKind(kind);
     info.size = size;
+    Uint64 perf_t0 = MikuPan_PerfTimeBegin();
     g_buffers[id].buffer = SDL_CreateGPUBuffer(g_device, &info);
+    MikuPan_PerfTimeEnd(MIKUPAN_PERF_TIME_BUFFER_CREATE, perf_t0);
     g_buffers[id].size = size;
     g_buffers[id].kind = kind;
     if (g_buffers[id].buffer == NULL)
@@ -1744,6 +1870,7 @@ unsigned int MikuPan_GPUCreateBuffer(unsigned int size,
         memset(&g_buffers[id], 0, sizeof(g_buffers[id]));
         return 0;
     }
+    g_live_buffer_count++;
     return id;
 }
 
@@ -1757,6 +1884,10 @@ unsigned int MikuPan_GPUCreateUniformCPUBuffer(unsigned int size)
     g_buffers[id].cpu_data = calloc(1, size);
     g_buffers[id].size = size;
     g_buffers[id].kind = MIKUPAN_GPU_BUFFER_UNIFORM_CPU;
+    if (g_buffers[id].cpu_data != NULL)
+    {
+        g_live_buffer_count++;
+    }
     return id;
 }
 
@@ -1765,6 +1896,11 @@ void MikuPan_GPUReleaseBuffer(unsigned int id)
     if (id == 0 || id >= MIKUPAN_GPU_MAX_BUFFERS)
     {
         return;
+    }
+    if ((g_buffers[id].buffer != NULL || g_buffers[id].cpu_data != NULL) &&
+        g_live_buffer_count > 0)
+    {
+        g_live_buffer_count--;
     }
     if (g_buffers[id].buffer != NULL)
     {
@@ -1789,7 +1925,20 @@ unsigned int MikuPan_GPUGetLiveBufferCount(void)
 
 unsigned int MikuPan_GPUGetFreeBufferSlotCount(void)
 {
-    return (MIKUPAN_GPU_MAX_BUFFERS - 1) - MikuPan_GPUGetLiveBufferCount();
+    if (g_buffer_slot_scan < 0)
+    {
+        const char* v = getenv("MIKUPAN_BUFFER_SLOT_SCAN");
+        g_buffer_slot_scan = (v != NULL && v[0] == '1') ? 1 : 0;
+        if (g_buffer_slot_scan)
+        {
+            info_log("MIKUPAN_BUFFER_SLOT_SCAN=1: counting free GPU buffer slots with a full scan");
+        }
+    }
+    if (g_buffer_slot_scan)
+    {
+        return (MIKUPAN_GPU_MAX_BUFFERS - 1) - MikuPan_GPUGetLiveBufferCount();
+    }
+    return (MIKUPAN_GPU_MAX_BUFFERS - 1) - g_live_buffer_count;
 }
 
 unsigned int MikuPan_GPUGetMaxBufferCount(void)
@@ -1806,6 +1955,8 @@ void MikuPan_GPUUploadBuffer(unsigned int id, unsigned int size,
         return;
     }
 
+    Uint64 perf_t0 = MikuPan_PerfTimeBegin();
+
     int grew = 0;
     if (size > entry->size)
     {
@@ -1813,32 +1964,55 @@ void MikuPan_GPUUploadBuffer(unsigned int id, unsigned int size,
         SDL_GPUBufferCreateInfo info = {};
         info.usage = BufferUsageFromKind(entry->kind);
         info.size = size;
+        Uint64 perf_create_t0 = MikuPan_PerfTimeBegin();
         entry->buffer = SDL_CreateGPUBuffer(g_device, &info);
+        MikuPan_PerfTimeEnd(MIKUPAN_PERF_TIME_BUFFER_CREATE, perf_create_t0);
         entry->size = size;
         grew = 1;
+        if (entry->buffer == NULL)
+        {
+            /// The old buffer is already gone, so this slot is now empty.
+            /// Keep the live count honest and do not upload into nothing.
+            info_log("SDL_CreateGPUBuffer (grow) failed: %s", SDL_GetError());
+            if (entry->cpu_data == NULL && g_live_buffer_count > 0)
+            {
+                g_live_buffer_count--;
+            }
+            MikuPan_PerfTimeEnd(MIKUPAN_PERF_TIME_UPLOAD, perf_t0);
+            return;
+        }
     }
 
     int flushed_render_pass = g_pass != NULL;
     MikuPan_PerfRecordGpuUpload(id, size, grew, flushed_render_pass);
     MikuPan_GPUFlushRenderPass();
 
-    SDL_GPUTransferBuffer* transfer = AcquireUploadTransfer(size);
-    if (transfer == NULL)
+    SDL_GPUTransferBuffer* transfer = NULL;
+    unsigned int src_offset = 0;
+    if (!StageUploadInRing(data, size, MIKUPAN_UPLOAD_RING_ALIGN, &transfer,
+                           &src_offset))
     {
-        info_log("AcquireUploadTransfer failed: %s", SDL_GetError());
-        return;
-    }
+        Uint64 perf_pool_t0 = MikuPan_PerfTimeBegin();
+        transfer = AcquireUploadTransfer(size);
+        MikuPan_PerfTimeEnd(MIKUPAN_PERF_TIME_TRANSFER_POOL, perf_pool_t0);
+        if (transfer == NULL)
+        {
+            info_log("AcquireUploadTransfer failed: %s", SDL_GetError());
+            MikuPan_PerfTimeEnd(MIKUPAN_PERF_TIME_UPLOAD, perf_t0);
+            return;
+        }
 
-    void* mapped = SDL_MapGPUTransferBuffer(g_device, transfer, true);
-    if (mapped != NULL)
-    {
-        memcpy(mapped, data, size);
-        SDL_UnmapGPUTransferBuffer(g_device, transfer);
+        void* mapped = SDL_MapGPUTransferBuffer(g_device, transfer, true);
+        if (mapped != NULL)
+        {
+            memcpy(mapped, data, size);
+            SDL_UnmapGPUTransferBuffer(g_device, transfer);
+        }
     }
 
     SDL_GPUTransferBufferLocation src = {};
     src.transfer_buffer = transfer;
-    src.offset = 0;
+    src.offset = src_offset;
     SDL_GPUBufferRegion dst = {};
     dst.buffer = entry->buffer;
     dst.offset = 0;
@@ -1847,6 +2021,7 @@ void MikuPan_GPUUploadBuffer(unsigned int id, unsigned int size,
     SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(g_cmd);
     SDL_UploadToGPUBuffer(copy, &src, &dst, true);
     SDL_EndGPUCopyPass(copy);
+    MikuPan_PerfTimeEnd(MIKUPAN_PERF_TIME_UPLOAD, perf_t0);
 }
 
 void MikuPan_GPUUpdateUniformCPUBuffer(unsigned int id, unsigned int size,
@@ -1885,6 +2060,67 @@ void MikuPan_GPUSetVertexStorageBuffer(unsigned int buffer_id)
     g_vertex_storage_buffer = (entry != NULL) ? entry->buffer : NULL;
 }
 
+/// Textures used to get two private samplers each (linear + nearest), so every
+/// new PS2 texture also paid for two SDL_CreateGPUSampler calls. There are only
+/// 8 combinations of repeat/mipmaps/nearest, so they are created once and
+/// shared; this also lets the sampler bind cache skip rebinding identical
+/// samplers. MIKUPAN_SHARED_SAMPLERS=0 goes back to per-texture samplers.
+static SDL_GPUSampler* g_shared_samplers[2][2][2];
+static int g_shared_samplers_enabled = -1;
+
+static int SharedSamplersEnabled(void)
+{
+    if (g_shared_samplers_enabled < 0)
+    {
+        const char* v = getenv("MIKUPAN_SHARED_SAMPLERS");
+        g_shared_samplers_enabled = (v != NULL && v[0] == '0') ? 0 : 1;
+        if (!g_shared_samplers_enabled)
+        {
+            info_log("MIKUPAN_SHARED_SAMPLERS=0: every texture creates its own samplers");
+        }
+    }
+    return g_shared_samplers_enabled;
+}
+
+static int IsSharedSampler(const SDL_GPUSampler* sampler)
+{
+    for (int r = 0; r < 2; r++)
+        for (int m = 0; m < 2; m++)
+            for (int n = 0; n < 2; n++)
+                if (sampler != NULL && g_shared_samplers[r][m][n] == sampler)
+                    return 1;
+    return 0;
+}
+
+static void ReleaseSharedSamplers(void)
+{
+    for (int r = 0; r < 2; r++)
+        for (int m = 0; m < 2; m++)
+            for (int n = 0; n < 2; n++)
+                if (g_shared_samplers[r][m][n] != NULL)
+                {
+                    SDL_ReleaseGPUSampler(g_device, g_shared_samplers[r][m][n]);
+                    g_shared_samplers[r][m][n] = NULL;
+                }
+}
+
+static SDL_GPUSampler* CreateSampler(int repeat, int mipmaps, int nearest);
+
+static SDL_GPUSampler* GetTextureSampler(int repeat, int mipmaps, int nearest)
+{
+    if (!SharedSamplersEnabled())
+    {
+        return CreateSampler(repeat, mipmaps, nearest);
+    }
+    SDL_GPUSampler** slot =
+        &g_shared_samplers[repeat != 0][mipmaps != 0][nearest != 0];
+    if (*slot == NULL)
+    {
+        *slot = CreateSampler(repeat, mipmaps, nearest);
+    }
+    return *slot;
+}
+
 static SDL_GPUSampler* CreateSampler(int repeat, int mipmaps, int nearest)
 {
     SDL_GPUSamplerCreateInfo info{};
@@ -1921,9 +2157,11 @@ static unsigned int CreateTexture(int width, int height,
     info.layer_count_or_depth = 1;
     info.num_levels = 1;
     info.sample_count = SDL_GPU_SAMPLECOUNT_1;
+    Uint64 perf_t0 = MikuPan_PerfTimeBegin();
     g_textures[id].texture = SDL_CreateGPUTexture(g_device, &info);
-    g_textures[id].sampler = CreateSampler(repeat, mipmaps, 0);
-    g_textures[id].sampler_nearest = CreateSampler(repeat, mipmaps, 1);
+    g_textures[id].sampler = GetTextureSampler(repeat, mipmaps, 0);
+    g_textures[id].sampler_nearest = GetTextureSampler(repeat, mipmaps, 1);
+    MikuPan_PerfTimeEnd(MIKUPAN_PERF_TIME_TEX_GPU_CREATE, perf_t0);
     g_textures[id].width = width;
     g_textures[id].height = height;
     g_textures[id].format = format;
@@ -1986,11 +2224,13 @@ void MikuPan_GPUReleaseTexture(unsigned int id)
     {
         return;
     }
-    if (g_textures[id].sampler != NULL)
+    if (g_textures[id].sampler != NULL &&
+        !IsSharedSampler(g_textures[id].sampler))
     {
         SDL_ReleaseGPUSampler(g_device, g_textures[id].sampler);
     }
-    if (g_textures[id].sampler_nearest != NULL)
+    if (g_textures[id].sampler_nearest != NULL &&
+        !IsSharedSampler(g_textures[id].sampler_nearest))
     {
         SDL_ReleaseGPUSampler(g_device, g_textures[id].sampler_nearest);
     }
@@ -2017,23 +2257,32 @@ void MikuPan_GPUUploadTextureRGBA8(unsigned int id, int width, int height,
 
     MikuPan_GPUFlushRenderPass();
 
+    Uint64 perf_t0 = MikuPan_PerfTimeBegin();
     unsigned int upload_size = (unsigned int) (pitch * height);
-    SDL_GPUTransferBuffer* transfer = AcquireUploadTransfer(upload_size);
-    if (transfer == NULL)
+    SDL_GPUTransferBuffer* transfer = NULL;
+    unsigned int src_offset = 0;
+    if (!StageUploadInRing(pixels, upload_size,
+                           MIKUPAN_UPLOAD_RING_TEXTURE_ALIGN, &transfer,
+                           &src_offset))
     {
-        return;
-    }
+        transfer = AcquireUploadTransfer(upload_size);
+        if (transfer == NULL)
+        {
+            MikuPan_PerfTimeEnd(MIKUPAN_PERF_TIME_TEX_UPLOAD, perf_t0);
+            return;
+        }
 
-    void* mapped = SDL_MapGPUTransferBuffer(g_device, transfer, true);
-    if (mapped != NULL)
-    {
-        memcpy(mapped, pixels, upload_size);
-        SDL_UnmapGPUTransferBuffer(g_device, transfer);
+        void* mapped = SDL_MapGPUTransferBuffer(g_device, transfer, true);
+        if (mapped != NULL)
+        {
+            memcpy(mapped, pixels, upload_size);
+            SDL_UnmapGPUTransferBuffer(g_device, transfer);
+        }
     }
 
     SDL_GPUTextureTransferInfo src = {};
     src.transfer_buffer = transfer;
-    src.offset = 0;
+    src.offset = src_offset;
     src.pixels_per_row = (Uint32) (pitch / 4);
     src.rows_per_layer = (Uint32) height;
 
@@ -2046,6 +2295,7 @@ void MikuPan_GPUUploadTextureRGBA8(unsigned int id, int width, int height,
     SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(g_cmd);
     SDL_UploadToGPUTexture(copy, &src, &dst, true);
     SDL_EndGPUCopyPass(copy);
+    MikuPan_PerfTimeEnd(MIKUPAN_PERF_TIME_TEX_UPLOAD, perf_t0);
 }
 
 int MikuPan_GPUReadTextureRGBA8(unsigned int texture_id, int width, int height,
@@ -2090,7 +2340,9 @@ int MikuPan_GPUReadTextureRGBA8(unsigned int texture_id, int width, int height,
 
     SDL_GPUFence* fence = SDL_SubmitGPUCommandBufferAndAcquireFence(g_cmd);
     g_cmd = SDL_AcquireGPUCommandBuffer(g_device);
+    Uint64 perf_wait_t0 = MikuPan_PerfTimeBegin();
     SDL_WaitForGPUFences(g_device, true, &fence, 1);
+    MikuPan_PerfTimeEnd(MIKUPAN_PERF_TIME_READBACK_WAIT, perf_wait_t0);
     SDL_ReleaseGPUFence(g_device, fence);
 
     void* mapped = SDL_MapGPUTransferBuffer(g_device, transfer, false);
@@ -2155,7 +2407,9 @@ static int MikuPan_GPUReadTextureRGBA8Region(unsigned int texture_id, int x,
 
     SDL_GPUFence* fence = SDL_SubmitGPUCommandBufferAndAcquireFence(g_cmd);
     g_cmd = SDL_AcquireGPUCommandBuffer(g_device);
+    Uint64 perf_wait_t0 = MikuPan_PerfTimeBegin();
     SDL_WaitForGPUFences(g_device, true, &fence, 1);
+    MikuPan_PerfTimeEnd(MIKUPAN_PERF_TIME_READBACK_WAIT, perf_wait_t0);
     SDL_ReleaseGPUFence(g_device, fence);
 
     void* mapped = SDL_MapGPUTransferBuffer(g_device, transfer, false);
@@ -3142,7 +3396,9 @@ static void BeginTargetPassIfNeeded(void)
         depth_ptr = &depth;
     }
 
+    Uint64 perf_t0 = MikuPan_PerfTimeBegin();
     g_pass = SDL_BeginGPURenderPass(g_cmd, &color, 1, depth_ptr);
+    MikuPan_PerfTimeEnd(MIKUPAN_PERF_TIME_PASS_BEGIN, perf_t0);
     g_pass_resolves_scene = resolving_scene && g_pass != NULL;
 
     if (g_pass == NULL)
@@ -3418,10 +3674,12 @@ void MikuPan_GPUSetTarget(MikuPan_GPUTarget target, int clear)
 
         if (g_swapchain == NULL)
         {
-            if (!SDL_WaitAndAcquireGPUSwapchainTexture(g_cmd, g_window,
-                                                       &g_swapchain,
-                                                       &swapchain_width,
-                    &swapchain_height))
+            Uint64 perf_t0 = MikuPan_PerfTimeBegin();
+            const bool acquired = SDL_WaitAndAcquireGPUSwapchainTexture(
+                g_cmd, g_window, &g_swapchain, &swapchain_width,
+                &swapchain_height);
+            MikuPan_PerfTimeEnd(MIKUPAN_PERF_TIME_SWAPCHAIN, perf_t0);
+            if (!acquired)
             {
                 info_log("SDL_WaitAndAcquireGPUSwapchainTexture failed: %s",
                          SDL_GetError());
