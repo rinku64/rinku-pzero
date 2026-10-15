@@ -32,7 +32,7 @@ Esta versión, **rinku-pzero**, es una copia (un "fork") de MikuPan con algunas 
 | Juego de EE. UU. (NTSC-U) | No lo hemos probado. Puede que funcione, pero no lo podemos asegurar |
 | Juego japonés | **No** funciona |
 | Linux | Probado |
-| Windows | Se mantiene de MikuPan, pero **no lo hemos probado** |
+| Windows | Se mantiene de MikuPan. La compilación automática en GitHub lo construye sin errores, pero nadie lo ha jugado todavía en Windows |
 | macOS y Android | Quitados de esta versión |
 
 Hasta ahora solo se ha probado en un ordenador: un Linux basado en Arch, una tarjeta gráfica NVIDIA, el escritorio Wayland y un mando Nintendo Switch Pro con cable. En otros equipos puede necesitar pequeños cambios.

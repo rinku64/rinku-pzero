@@ -87,7 +87,7 @@ We went through the code and compared it with the original PlayStation 2 game, l
 
 - **Tested on Linux** with the European game, an NVIDIA card, Wayland and a Nintendo Switch Pro controller.
 - **It builds with a modern compiler.** With GCC 16, the tool that prepares the graphics effects stopped with an error because of a harmless warning. That warning is now ignored, so the build works again.
-- **Only Linux and Windows.** We removed Android, macOS and the extra graphics systems. That is 172 files and about 39,000 lines. Windows is still in the code, but we have **not tested** it.
+- **Only Linux and Windows.** We removed Android, macOS and the extra graphics systems. That is 172 files and about 39,000 lines. Windows is still in the code. The automatic build on GitHub compiles it without errors, but we have **not played** it on Windows.
 - **The build files are tidier.** Some source files were listed twice. Now each one appears once.
 - **A free font.** The menus used a font that could not be shared freely. They now use **C059**, which can. The game's own text is not affected.
 - **Helper scripts** (`scripts/linux/`). One starts the game, keeps the log of the last two runs and writes a crash report if the game closes by itself. The other adds the game to the application menu, with an icon.
@@ -140,5 +140,6 @@ git diff ec204d7..HEAD
 | `86bfede` | Removes leftover Android/macOS code and unused code |
 | `98958f0` | The options and improvements of sections 1, 2 and 3 |
 | `4958d61` | Adds the helper scripts for Linux |
+| `efcee03` | Removes the leftover macOS shader folder from the automatic builds |
 
 In total: 246 files changed, 683 lines added and about 40,200 removed. Most of the removed lines are the Android and macOS files.

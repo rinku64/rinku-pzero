@@ -87,7 +87,7 @@ Revisamos el código y lo comparamos con el juego original de PlayStation 2, lí
 
 - **Probado en Linux** con el juego europeo, una tarjeta NVIDIA, Wayland y un mando Nintendo Switch Pro.
 - **Compila con un compilador moderno.** Con GCC 16, la herramienta que prepara los efectos gráficos se detenía con un error por un aviso inofensivo. Ahora ese aviso se ignora, y la compilación funciona otra vez.
-- **Solo Linux y Windows.** Quitamos Android, macOS y los sistemas gráficos extra. Son 172 archivos y unas 39 000 líneas. Windows sigue en el código, pero **no lo hemos probado**.
+- **Solo Linux y Windows.** Quitamos Android, macOS y los sistemas gráficos extra. Son 172 archivos y unas 39 000 líneas. Windows sigue en el código. La compilación automática en GitHub lo construye sin errores, pero **no lo hemos jugado** en Windows.
 - **Los archivos de compilación están más ordenados.** Algunos archivos de código estaban listados dos veces. Ahora cada uno aparece una sola vez.
 - **Una fuente libre.** Los menús usaban una fuente que no se podía compartir libremente. Ahora usan **C059**, que sí. El texto propio del juego no se ve afectado.
 - **Scripts de ayuda** (`scripts/linux/`). Uno inicia el juego, guarda el registro de las dos últimas veces y escribe un informe si el juego se cierra solo. El otro pone el juego en el menú de aplicaciones, con un icono.
@@ -140,5 +140,6 @@ git diff ec204d7..HEAD
 | `86bfede` | Quita restos de código de Android/macOS y código sin uso |
 | `98958f0` | Las opciones y mejoras de las secciones 1, 2 y 3 |
 | `4958d61` | Añade los scripts de ayuda para Linux |
+| `efcee03` | Quita la carpeta sobrante de shaders de macOS de las compilaciones automáticas |
 
 En total: 246 archivos cambiados, 683 líneas añadidas y unas 40 200 quitadas. La mayoría de las líneas quitadas son los archivos de Android y macOS.
