@@ -38,7 +38,6 @@ jobs:
         run: |
           git config --global --add safe.directory '*'
           cmake -E remove_directory resources/shaders/dxil
-          cmake -E remove_directory resources/shaders/msl
           cmake -E remove_directory resources/shaders/spirv
           cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ env.BUILD_TYPE }} -DBUILD_STATIC=${{ env.BUILD_STATIC }} -DMIKUPAN_COMPILE_SHADERS=ON
           cmake --build build --target compile_shaders
@@ -50,7 +49,6 @@ jobs:
           if-no-files-found: error
           path: |
             resources/shaders/dxil
-            resources/shaders/msl
             resources/shaders/spirv
 
   build:
