@@ -34,7 +34,7 @@ else()
     FetchContent_Declare(
             ffmpeg
             GIT_REPOSITORY https://github.com/FFmpeg/FFmpeg.git
-            GIT_TAG n8.1
+            GIT_TAG        9047fa1b084f76b1b4d065af2d743df1b40dfb56 # n8.1
     )
 
     # FFmpeg ships no CMakeLists.txt, so MakeAvailable just populates the

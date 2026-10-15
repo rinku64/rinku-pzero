@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [ main ]
 
+permissions:
+  contents: read
+
 env:
   BUILD_TYPE: Release
 
@@ -14,12 +17,13 @@ jobs:
     runs-on: windows-latest
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       with:
         fetch-depth: 0   # full history + tags so the version header resolves
+        persist-credentials: false
 
     - name: Set up MSYS2 (Windows)
-      uses: msys2/setup-msys2@v2
+      uses: msys2/setup-msys2@ec48f7c5447b3140e2b088413ae3a55687bccb6e # v2
       with:
         msystem: MINGW64
         update: true
@@ -39,7 +43,7 @@ jobs:
         cmake --build build --target compile_shaders
 
     - name: Upload compiled shaders
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
       with:
         name: compiled-shaders
         if-no-files-found: error
@@ -58,12 +62,13 @@ jobs:
           - { os: ubuntu-latest,  name: linux  }
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       with:
         fetch-depth: 0   # full history + tags so the version header resolves
+        persist-credentials: false
 
     - name: Download compiled shaders
-      uses: actions/download-artifact@v4
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
       with:
         name: compiled-shaders
         path: resources/shaders
@@ -74,7 +79,7 @@ jobs:
     # MSVC, so the Windows runner builds with MinGW via MSYS2.
     - name: Set up MSYS2 (Windows)
       if: ${{ matrix.sys.os == 'windows-latest' }}
-      uses: msys2/setup-msys2@v2
+      uses: msys2/setup-msys2@ec48f7c5447b3140e2b088413ae3a55687bccb6e # v2
       with:
         msystem: MINGW64
         update: true
@@ -120,7 +125,7 @@ jobs:
         zip -r MikuPan_${{ matrix.sys.name }}_build.zip MikuPan/*
 
     - name: Upload build artifact
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
       with:
         name: MikuPan-${{ matrix.sys.name }}-build
         if-no-files-found: error

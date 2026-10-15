@@ -28,6 +28,8 @@ if [ ! -x "$exe" ]; then
     exit 1
 fi
 
+# Logs can contain paths from this computer, so only this user may read them.
+umask 077
 mkdir -p "$logs"
 [ -f "$log" ] && mv "$log" "$logs/game-previous.log"
 

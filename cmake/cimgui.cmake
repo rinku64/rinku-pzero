@@ -3,7 +3,7 @@ include(FetchContent)
 FetchContent_Declare(
         cimgui_src
         GIT_REPOSITORY https://github.com/cimgui/cimgui.git
-        GIT_TAG        master
+        GIT_TAG        bb4d4848b759e037a6cc26d23be0387a148ac39f # cimgui 1.92.9b (was the moving "master" branch)
         GIT_SUBMODULES "imgui"
         # Point SOURCE_SUBDIR at a path with no CMakeLists.txt so
         # FetchContent_MakeAvailable downloads the sources WITHOUT running

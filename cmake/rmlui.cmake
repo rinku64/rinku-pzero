@@ -3,7 +3,7 @@ include(FetchContent)
 FetchContent_Declare(
         freetype
         GIT_REPOSITORY https://github.com/freetype/freetype.git
-        GIT_TAG        VER-2-13-3
+        GIT_TAG        42608f77f20749dd6ddc9e0536788eaad70ea4b5 # VER-2-13-3
 )
 
 set(FT_DISABLE_ZLIB ON CACHE BOOL "Disable zlib for FreeType." FORCE)
@@ -29,7 +29,7 @@ set(RMLUI_PRECOMPILED_HEADERS OFF CACHE BOOL "Disable RmlUi precompiled headers.
 FetchContent_Declare(
         rmlui
         GIT_REPOSITORY https://github.com/mikke89/RmlUi.git
-        GIT_TAG        6.2
+        GIT_TAG        2230d1a6e8e0848ed87a5761e2a5160b2a175ba4 # 6.2
 )
 
 FetchContent_MakeAvailable(rmlui)

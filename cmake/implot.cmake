@@ -3,7 +3,7 @@ include(FetchContent)
 FetchContent_Declare(
         implot_src
         GIT_REPOSITORY https://github.com/epezent/implot.git
-        GIT_TAG v1.0
+        GIT_TAG        524f9fcd48d76c13fdf94c5ffbba8787a1ff7e39 # v1.0
         # Keep ImPlot from adding itself as a subproject. We compile the source
         # files directly so it uses the same Dear ImGui instance as cimgui.
         SOURCE_SUBDIR cmake-do-not-configure
