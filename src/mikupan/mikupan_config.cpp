@@ -149,6 +149,13 @@ static void MikuPan_ConfigurationValidateRenderer(
         renderer->render.height = PS2_RESOLUTION_Y_INT;
     }
 
+    // An absurd size from a damaged or altered settings file would make the
+    // game ask the graphics card for gigantic images and close.
+    renderer->window.width = MikuPan_ClampInt(renderer->window.width, 1, 16384);
+    renderer->window.height = MikuPan_ClampInt(renderer->window.height, 1, 16384);
+    renderer->render.width = MikuPan_ClampInt(renderer->render.width, 1, 16384);
+    renderer->render.height = MikuPan_ClampInt(renderer->render.height, 1, 16384);
+
     if (renderer->render_mode < MIKUPAN_RENDER_RESOLUTION_FIXED
         || renderer->render_mode > MIKUPAN_RENDER_RESOLUTION_WINDOW_SCALE)
     {
@@ -204,6 +211,9 @@ static void MikuPan_ConfigurationValidateRenderer(
     {
         renderer->shadow_resolution = 256;
     }
+
+    renderer->shadow_resolution =
+        MikuPan_ClampInt(renderer->shadow_resolution, 1, 16384);
 
     if (renderer->brightness < 0.0f || renderer->brightness > 2.0f)
     {

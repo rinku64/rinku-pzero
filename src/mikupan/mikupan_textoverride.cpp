@@ -715,10 +715,24 @@ bool MatchPoKeyword(const std::string &line, const char *keyword, size_t *quote_
     return true;
 }
 
+// Reads the leading digits of `text` (at most 6, so the result cannot overflow).
+// std::atoi on a very long run of digits is undefined behaviour.
+int ParseSmallInt(const char *text)
+{
+    int value = 0;
+    for (int i = 0; i < 6 && text[i] >= '0' && text[i] <= '9'; i++)
+    {
+        value = value * 10 + (text[i] - '0');
+    }
+    return value;
+}
+
 bool SplitCategoryAndMsgNo(const std::string &msgid, std::string &category, int &msg_no)
 {
     const size_t last_hash = msgid.rfind('#');
     if (last_hash == std::string::npos || last_hash + 1 >= msgid.size()) return false;
+
+    if (msgid.size() - (last_hash + 1) > 6) return false;
 
     for (size_t i = last_hash + 1; i < msgid.size(); i++)
     {
@@ -726,7 +740,7 @@ bool SplitCategoryAndMsgNo(const std::string &msgid, std::string &category, int 
     }
 
     category = msgid.substr(0, last_hash);
-    msg_no = std::atoi(msgid.c_str() + last_hash + 1);
+    msg_no = ParseSmallInt(msgid.c_str() + last_hash + 1);
     return true;
 }
 
@@ -836,7 +850,7 @@ bool ParseCategory(const std::string &category, ParsedCategory &out)
     if (category.rfind("ig_msg#", 0) == 0)
     {
         out.kind = CategoryKind::IgMsg;
-        out.type_or_map = std::atoi(category.c_str() + 7);
+        out.type_or_map = ParseSmallInt(category.c_str() + 7);
         return true;
     }
 
@@ -846,7 +860,7 @@ bool ParseCategory(const std::string &category, ParsedCategory &out)
         if (marker != std::string::npos)
         {
             out.kind = CategoryKind::Event;
-            out.type_or_map = std::atoi(category.c_str() + 1);
+            out.type_or_map = ParseSmallInt(category.c_str() + 1);
             out.label = category.substr(marker + 7);
             return true;
         }

@@ -690,6 +690,6 @@ extern "C" int MikuPan_ResolveUserPath(const char *path, char *buffer,
         return 0;
     }
 
-    std::strcpy(buffer, resolved.c_str());
+    std::memcpy(buffer, resolved.c_str(), resolved.size() + 1);
     return 1;
 }

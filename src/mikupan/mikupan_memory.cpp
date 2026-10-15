@@ -46,6 +46,18 @@ int MikuPan_IsPs2MemoryPointer(int64_t address)
     return (ptr >= ps2_ram_start && ptr < ps2_ram_end);
 }
 
+int MikuPan_Ps2RangeFits(const void *ptr, size_t size)
+{
+    if (!MikuPan_IsPs2MemoryPointer((int64_t)(intptr_t)ptr))
+    {
+        return 1;
+    }
+
+    const uintptr_t ps2_ram_end = (uintptr_t)ps2_virtual_ram + sizeof(ps2_virtual_ram);
+
+    return size <= ps2_ram_end - (uintptr_t)ptr;
+}
+
 /**
  *
  * @param address PS2 memory address

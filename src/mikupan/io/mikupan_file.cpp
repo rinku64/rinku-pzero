@@ -1,6 +1,7 @@
 #include "typedefs.h"
 #include "mikupan_file.h"
 #include "mikupan/mikupan_config.h"
+#include "mikupan/mikupan_memory.h"
 #include "mikupan/gs/mikupan_texture_manager.h"
 #include "mikupan/debug/mikupan_logging.h"
 #include "spdlog/spdlog.h"
@@ -506,9 +507,17 @@ void MikuPan_ReadFullFile(const char *filename, char *buffer)
         return;
     }
 
-    auto file_size = std::filesystem::file_size(path_filename);
+    std::error_code size_error;
+    const auto file_size = std::filesystem::file_size(path_filename, size_error);
+    if (size_error || !MikuPan_Ps2RangeFits(buffer, file_size))
+    {
+        spdlog::error("File {} does not fit in the PS2 memory, not loaded",
+                      path_filename.generic_string());
+        return;
+    }
+
     std::ifstream infile(path_filename, std::ios::binary);
-    infile.read(buffer, file_size);
+    infile.read(buffer, static_cast<std::streamsize>(file_size));
     infile.close();
 }
 
@@ -561,6 +570,12 @@ void MikuPan_ReadFileInArchive(int sector, int size, u_int *address)
         return;
     }
 
+    if (size < 0 || !MikuPan_Ps2RangeFits(address, static_cast<size_t>(size)))
+    {
+        spdlog::critical("File of {} bytes does not fit in the PS2 memory, abort load request!", size);
+        return;
+    }
+
     auto ps2_address = MikuPan_GetPs2OffsetFromHostPointer(address);
 
     if (std::find(file_loaded_address.begin(), file_loaded_address.end(),
@@ -574,7 +589,7 @@ void MikuPan_ReadFileInArchive(int sector, int size, u_int *address)
     info_log("PS2 Address 0x%x", ps2_address);
 
     std::ifstream infile(archive, std::ios::binary);
-    infile.seekg(sector * 0x800, std::ios::beg);
+    infile.seekg(static_cast<std::streamoff>(sector) * 0x800, std::ios::beg);
     infile.read(reinterpret_cast<char *>(address), size);
 
     infile.close();
@@ -633,7 +648,7 @@ void MikuPan_BufferFile(int sector, int size, int64_t address)
         }
     }
 
-    if (address == 0)
+    if (address == 0 || size <= 0)
     {
         return;
     }
@@ -643,12 +658,19 @@ void MikuPan_BufferFile(int sector, int size, int64_t address)
         free((int64_t *) *(int64_t *) address);
     }
 
-    void *file_ptr = malloc(size);
+    // calloc: if the file is shorter than expected, the rest stays zero.
+    void *file_ptr = calloc(1, static_cast<size_t>(size));
 
     *((int64_t *) address) = (int64_t) file_ptr;
 
+    if (file_ptr == nullptr)
+    {
+        spdlog::critical("Not enough memory for a file of {} bytes", size);
+        return;
+    }
+
     std::ifstream infile(archive, std::ios::binary);
-    infile.seekg(sector * 0x800, std::ios::beg);
+    infile.seekg(static_cast<std::streamoff>(sector) * 0x800, std::ios::beg);
     infile.read(static_cast<char *>(file_ptr), size);
 
     infile.close();
@@ -659,6 +681,12 @@ u_char MikuPan_ReadFile(const char *filename, void *buffer, int size)
     auto relative_path = std::filesystem::path(MikuPan_GetRelativePath(filename));
 
     if (!std::filesystem::exists(relative_path))
+    {
+        return 0;
+    }
+
+    if (buffer == nullptr || size < 0
+        || !MikuPan_Ps2RangeFits(buffer, static_cast<size_t>(size)))
     {
         return 0;
     }
@@ -797,7 +825,7 @@ bool MikuPan_ResolveCdPath(const char* path, char* buffer, size_t buffer_size)
         return false;
     }
     
-    std::strcpy(buffer, s.c_str());
+    std::memcpy(buffer, s.c_str(), s.length() + 1);
     
     return true;
 }
@@ -839,7 +867,7 @@ bool MikuPan_ResolveBasePath(const char* path, char* buffer, size_t buffer_size)
         return false;
     }
 
-    std::strcpy(buffer, resolved.c_str());
+    std::memcpy(buffer, resolved.c_str(), resolved.length() + 1);
     return true;
 }
 

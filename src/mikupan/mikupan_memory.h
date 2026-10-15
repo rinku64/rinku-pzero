@@ -1,6 +1,7 @@
 #ifndef MIKUPAN_MEMORY_ADDRESSES_H
 #define MIKUPAN_MEMORY_ADDRESSES_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 extern unsigned char ps2_virtual_ram[];
@@ -10,6 +11,10 @@ int64_t MikuPan_GetHostAddress(int offset);
 void* MikuPan_GetHostPointer(int offset);
 void MikuPan_InitPs2Memory();
 int MikuPan_IsPs2MemoryPointer(int64_t address);
+/// 1 if the block [ptr, ptr + size) does not run past the end of the PS2 RAM.
+/// A pointer that is not inside the PS2 RAM (a normal host buffer) is accepted,
+/// because its size is unknown here.
+int MikuPan_Ps2RangeFits(const void *ptr, size_t size);
 int MikuPan_SanitizePs2Address(int address);
 int MikuPan_IsPs2AddressMainMemoryRange(int address);
 int MikuPan_IsPs2AddressMainMemoryRange64(uint64_t address);

@@ -1,6 +1,7 @@
 #include "libcdvd.h"
 
 #include "mikupan/io/mikupan_file_c.h"
+#include "mikupan/mikupan_memory.h"
 
 #include <SDL3/SDL.h>
 #include <stdio.h>
@@ -37,15 +38,23 @@ static int ResolveDataFile(const char* name, char* out, size_t out_size)
     return out[0] != '\0';
 }
 
-static int ReadFileBytes(const char* path, u_int offset, void* buf, u_int size)
+static int ReadFileBytes(const char* path, Sint64 offset, void* buf, size_t size)
 {
+    /* The sizes come from the game's file table. Do not let a damaged or
+     * altered table write past the end of the emulated PS2 memory. */
+    if (!MikuPan_Ps2RangeFits(buf, size)) {
+        SDL_Log("Disc read of %zu bytes does not fit in the PS2 memory, skipped", size);
+        cd_last_error = 1;
+        return 0;
+    }
+
     SDL_IOStream* io = SDL_IOFromFile(path, "rb");
     if (io == NULL) {
         cd_last_error = 1;
         return 0;
     }
 
-    if (offset != 0 && SDL_SeekIO(io, (Sint64)offset, SDL_IO_SEEK_SET) < 0) {
+    if (offset != 0 && SDL_SeekIO(io, offset, SDL_IO_SEEK_SET) < 0) {
         SDL_CloseIO(io);
         cd_last_error = 1;
         return 0;
@@ -145,7 +154,8 @@ int sceCdRead(u_int lsn, u_int sectors, void* buf, sceCdRMode* mode)
 {
     char path[1024];
     MikuPanCdFile* file;
-    u_int offset = lsn * 0x800u;
+    Sint64 offset = (Sint64)lsn * 0x800;
+    const size_t bytes = (size_t)sectors * 0x800u;
 
     (void)mode;
 
@@ -163,14 +173,14 @@ int sceCdRead(u_int lsn, u_int sectors, void* buf, sceCdRMode* mode)
             return 0;
         }
 
-        offset = (lsn - MIKUPAN_CD_HD_LSN_BASE) * 0x800u;
-        return ReadFileBytes(path, offset, buf, sectors * 0x800u);
+        offset = (Sint64)(lsn - MIKUPAN_CD_HD_LSN_BASE) * 0x800;
+        return ReadFileBytes(path, offset, buf, bytes);
     }
 
     file = FindFileByLsn(lsn);
     if (file != NULL) 
     {
-        return ReadFileBytes(file->path, 0, buf, sectors * 0x800u);
+        return ReadFileBytes(file->path, 0, buf, bytes);
     }
 
     if (!ResolveDataFile("\\IMG_BD.BIN;1", path, sizeof(path))) 
@@ -179,7 +189,7 @@ int sceCdRead(u_int lsn, u_int sectors, void* buf, sceCdRMode* mode)
         return 0;
     }
 
-    return ReadFileBytes(path, offset, buf, sectors * 0x800u);
+    return ReadFileBytes(path, offset, buf, bytes);
 }
 
 int sceCdReadFile(const char* name, u_int offset, void* buf, u_int size)
@@ -192,7 +202,7 @@ int sceCdReadFile(const char* name, u_int offset, void* buf, u_int size)
         return 0;
     }
 
-    return ReadFileBytes(path, offset, buf, size);
+    return ReadFileBytes(path, (Sint64)offset, buf, size);
 }
 
 int sceCdSync(int mode)
@@ -228,6 +238,12 @@ int sceCdStRead(u_int size, u_int* buf, u_int mode, u_int* err)
     u_char* dst = (u_char*)buf;
     size_t want = (size_t)size * 0x800u;
     size_t total = 0;
+
+    if (!MikuPan_Ps2RangeFits(buf, want)) {
+        SDL_Log("Disc stream read of %zu bytes does not fit in the PS2 memory, skipped", want);
+        return 0;
+    }
+
     while (total < want) {
         size_t got = SDL_ReadIO(cd_stream_file, dst + total, want - total);
         if (got == 0) {
