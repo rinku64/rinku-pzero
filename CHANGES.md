@@ -93,6 +93,11 @@ We went through the code and compared it with the original PlayStation 2 game, l
 - **Helper scripts** (`scripts/linux/`). One starts the game, keeps the log of the last two runs and writes a crash report if the game closes by itself. The other adds the game to the application menu, with an icon.
 - **Our name next to MikuPan's.** The program still calls itself MikuPan, because that is the project it comes from. We added two lines that say this is the unofficial port **rinku-pzero**, with its address. You see them in **F1 → Info**, and on the title screen if you use the redesigned menus.
 - **Cleanup.** We removed leftover Android and macOS code, unused functions and a few unused variables.
+- **Safer file loading.** Before, a damaged or altered game file could make the program copy more data than fits in the memory that imitates the PlayStation 2. Now every load is checked first, a load that does not fit is skipped and written in the log, and the position calculations inside the big game file can no longer overflow.
+- **Safer settings file.** Very large window, picture or shadow sizes in `mikupan.ini` now have a maximum, so a wrong value cannot make the game ask for gigantic images and close. Numbers with a huge amount of digits in the text-replacement files are read safely.
+- **Fixed library versions.** Each library that the build downloads is fixed to one exact version. Before, one of them followed a branch that can change.
+- **Safer automatic builds on GitHub.** They have the smallest permissions they need, their actions are fixed to one exact version, and Dependabot proposes updates for them.
+- **Private logs.** The helper script creates the logs so that only your user can read them.
 - **Safer code for optimized builds.** One place read numbers in a way that an optimized build is allowed to break. We rewrote it in a safe way.
 
 ---

@@ -93,6 +93,11 @@ Revisamos el código y lo comparamos con el juego original de PlayStation 2, lí
 - **Scripts de ayuda** (`scripts/linux/`). Uno inicia el juego, guarda el registro de las dos últimas veces y escribe un informe si el juego se cierra solo. El otro pone el juego en el menú de aplicaciones, con un icono.
 - **Nuestro nombre junto al de MikuPan.** El programa sigue llamándose MikuPan, porque es el proyecto del que viene. Añadimos dos líneas que dicen que es el port no oficial **rinku-pzero**, con su dirección. Las ves en **F1 → Info**, y en la pantalla de título si usas los menús rediseñados.
 - **Limpieza.** Quitamos restos de código de Android y macOS, funciones sin uso y algunas variables sin uso.
+- **Carga de archivos más segura.** Antes, un archivo del juego dañado o alterado podía hacer que el programa copiara más datos de los que caben en la memoria que imita a la PlayStation 2. Ahora cada carga se comprueba antes, una carga que no cabe se omite y queda escrita en el registro, y los cálculos de posiciones dentro del archivo grande del juego ya no pueden desbordarse.
+- **Archivo de ajustes más seguro.** Los tamaños muy grandes de ventana, de imagen o de sombras en `mikupan.ini` ahora tienen un máximo, para que un valor equivocado no haga que el juego pida imágenes gigantes y se cierre. Los números con una cantidad enorme de cifras en los archivos de reemplazo de textos se leen de forma segura.
+- **Versiones fijas de las librerías.** Cada librería que descarga la compilación está fijada a una versión exacta. Antes, una de ellas seguía una rama que puede cambiar.
+- **Compilaciones automáticas en GitHub más seguras.** Tienen los permisos mínimos que necesitan, sus acciones están fijadas a una versión exacta y Dependabot propone actualizaciones para ellas.
+- **Registros privados.** El script de ayuda crea los registros para que solo tu usuario pueda leerlos.
 - **Código más seguro en compilaciones optimizadas.** Un punto leía números de una forma que una compilación optimizada tiene permiso para romper. Lo reescribimos de forma segura.
 
 ---
