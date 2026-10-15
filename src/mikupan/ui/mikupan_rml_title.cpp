@@ -210,10 +210,11 @@ static void MikuPan_RmlTitleUpdateBuildInfo(void)
         return;
     }
 
-    char buffer[512];
+    char buffer[768];
     std::snprintf(buffer,
                   sizeof(buffer),
-                  "MikuPan Build: %s<br/>Version: %s (%s)<br/>https://github.com/Mikompilation/MikuPan",
+                  "MikuPan Build: %s<br/>Version: %s (%s)<br/>https://github.com/Mikompilation/MikuPan<br/>"
+                  "rinku-pzero (unofficial port based on MikuPan)<br/>https://github.com/rinku64/rinku-pzero",
                   MIKUPAN_BUILD_DATE,
                   MIKUPAN_GIT_DESCRIBE,
                   MIKUPAN_GIT_COMMIT);

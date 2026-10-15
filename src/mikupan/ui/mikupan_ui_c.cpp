@@ -231,6 +231,8 @@ void MikuPan_UiMenuBar(void)
     if (igBeginMenu("Info", 1))
     {
         igText("MikuPan");
+        igText("rinku-pzero (unofficial port based on MikuPan)");
+        igText("github.com/rinku64/rinku-pzero");
         igSeparator();
         igText("Tag:      %s", MIKUPAN_GIT_TAG);
         igText("Commit:   %s", MIKUPAN_GIT_COMMIT);

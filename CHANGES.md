@@ -91,6 +91,7 @@ We went through the code and compared it with the original PlayStation 2 game, l
 - **The build files are tidier.** Some source files were listed twice. Now each one appears once.
 - **A free font.** The menus used a font that could not be shared freely. They now use **C059**, which can. The game's own text is not affected.
 - **Helper scripts** (`scripts/linux/`). One starts the game, keeps the log of the last two runs and writes a crash report if the game closes by itself. The other adds the game to the application menu, with an icon.
+- **Our name next to MikuPan's.** The program still calls itself MikuPan, because that is the project it comes from. We added two lines that say this is the unofficial port **rinku-pzero**, with its address. You see them in **F1 → Info**, and on the title screen if you use the redesigned menus.
 - **Cleanup.** We removed leftover Android and macOS code, unused functions and a few unused variables.
 - **Safer code for optimized builds.** One place read numbers in a way that an optimized build is allowed to break. We rewrote it in a safe way.
 
