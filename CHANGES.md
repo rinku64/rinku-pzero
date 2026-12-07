@@ -57,6 +57,13 @@ On the PlayStation 2, a change of scene fades smoothly. On the PC, that was not 
 - **The OPTION film reel no longer stops.** With the original menus, the reel that opens the Options screen stayed frozen for a moment. It now opens at once.
 - **Taking photos and some effects no longer cause stutter.** Five effects that run on every frame (including the ones for the Now Loading screen and Game Over) used to copy the whole picture from the graphics card to the processor and back. Now they only do it when it is really needed. The camera also no longer waits for the graphics card in the middle of a frame.
 - **Less graphics memory used.** An unused copy of the picture history (about 20 MB) was removed.
+- **Far fewer slow frames.** The game should draw a new picture every 1/60 of a second. In a ghost fight, about 7 pictures out of 100 used to arrive late; now it is less than 1 out of 100. We measured it with the game's own diagnostics and a profiler, and these are the main changes:
+  - Textures are copied into the imitated PlayStation 2 video memory much faster, with exactly the same result.
+  - New models and textures are sent to the graphics card in one go instead of hundreds of small pieces, and textures share their settings instead of creating new ones each time.
+  - **Cutscenes are smoother.** A small fix to SDL (the library that talks to the graphics card) stops a check that got slower and slower with every model on screen.
+  - **Ghost appearances and the photo screen** read the picture back from the graphics card in about a third of the time. This change comes from MikuPan's own author, William Adam-Grenier, in a branch that is not finished yet; we adapted it.
+- **Saving a photo no longer causes a small hiccup.** The photo is now prepared in the background while you look at it, instead of all at once when it is saved. The saved photos are exactly the same as before.
+- Each of these improvements can be turned off with a setting, in case it ever causes a problem on another computer.
 
 ---
 
@@ -148,5 +155,11 @@ git diff ec204d7..HEAD
 | `4958d61` | Adds the helper scripts for Linux |
 | `efcee03` | Removes the leftover macOS shader folder from the automatic builds |
 | `8f98c16` | Shows the name of this port next to MikuPan's in the F1 menu and on the title screen |
+| `d77f1f3` | Checks every load from the game files and limits large settings values |
+| `7585f20` | Fixes the library versions and tightens the automatic builds |
+| `788919d` | Explains what the program does about security |
+| `c9b5dad` | Less work per frame and fewer hitches (section 3) |
+| `1c50e5e` | Faster screen reads and the SDL fix for cutscenes (section 3) |
+| `42c6066` | Saves photos without a long frame (section 3) |
 
-In total: 246 files changed, 683 lines added and about 40,200 removed. Most of the removed lines are the Android and macOS files.
+In total: about 280 files changed, about 3,300 lines added and about 40,500 removed. Most of the removed lines are the Android and macOS files.

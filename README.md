@@ -6,6 +6,7 @@ Play the first *Fatal Frame* (also called *Project Zero*) straight on your compu
 
 > **Please read first**
 > - This is an unofficial fan project. It is not made, approved or supported by Koei Tecmo, the owner of the game.
+> - It is a **hobby project to learn**. I did not make it from scratch: the big work is by Himuro and MikuPan. I polished it, fixed bugs and added some improvements.
 > - **The game is not included.** You need your own copy of the game. This project only gives you the program that runs it.
 > - Only use game files and saved games that you made yourself. See [SECURITY.md](SECURITY.md).
 > - Everything here is free to use and share under the AGPL-3.0 license (see [License](#license)).

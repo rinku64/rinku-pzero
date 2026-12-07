@@ -57,6 +57,13 @@ En la PlayStation 2, un cambio de escena se desvanece con suavidad. En el PC eso
 - **El rollo de película de OPCIONES ya no se detiene.** Con los menús originales, el rollo que abre la pantalla de opciones se quedaba congelado un momento. Ahora se abre de inmediato.
 - **Hacer fotos y algunos efectos ya no causan tirones.** Cinco efectos que se ejecutan en cada imagen (entre ellos los de la pantalla de carga y el Game Over) copiaban la imagen completa desde la tarjeta gráfica al procesador y de vuelta. Ahora solo lo hacen cuando de verdad hace falta. Además, la cámara ya no espera a la tarjeta gráfica en mitad de una imagen.
 - **Menos memoria gráfica usada.** Se quitó una copia sin uso del historial de imágenes (unos 20 MB).
+- **Muchas menos imágenes lentas.** El juego debe dibujar una imagen nueva cada 1/60 de segundo. En una pelea con fantasmas, unas 7 de cada 100 imágenes llegaban tarde; ahora es menos de 1 de cada 100. Lo medimos con el diagnóstico del propio juego y con un perfilador, y estos son los cambios principales:
+  - Las texturas se copian mucho más rápido a la memoria de vídeo que imita a la PlayStation 2, con exactamente el mismo resultado.
+  - Los modelos y texturas nuevos se mandan a la tarjeta gráfica de una sola vez, en vez de en cientos de trozos pequeños, y las texturas comparten sus ajustes en vez de crear unos nuevos cada vez.
+  - **Las escenas de vídeo en tiempo real van más fluidas.** Un pequeño arreglo en SDL (la librería que habla con la tarjeta gráfica) quita una comprobación que se hacía cada vez más lenta con cada modelo en pantalla.
+  - **Las apariciones de fantasmas y la pantalla de la foto** leen la imagen de la tarjeta gráfica en un tercio del tiempo. Este cambio viene del propio autor de MikuPan, William Adam-Grenier, en una rama que aún no está terminada; nosotros lo adaptamos.
+- **Guardar una foto ya no provoca un pequeño tirón.** La foto ahora se prepara en segundo plano mientras la miras, en vez de toda de golpe al guardarla. Las fotos guardadas son exactamente iguales que antes.
+- Cada una de estas mejoras se puede apagar con un ajuste, por si algún día da problemas en otro ordenador.
 
 ---
 
@@ -148,5 +155,11 @@ git diff ec204d7..HEAD
 | `4958d61` | Añade los scripts de ayuda para Linux |
 | `efcee03` | Quita la carpeta sobrante de shaders de macOS de las compilaciones automáticas |
 | `8f98c16` | Muestra el nombre de este port junto al de MikuPan en el menú F1 y en la pantalla de título |
+| `d77f1f3` | Comprueba cada carga de los archivos del juego y pone límite a los valores grandes de ajustes |
+| `7585f20` | Fija las versiones de las librerías y hace más estrictas las compilaciones automáticas |
+| `788919d` | Explica lo que hace el programa en cuanto a seguridad |
+| `c9b5dad` | Menos trabajo por imagen y menos tirones (sección 3) |
+| `1c50e5e` | Lecturas de pantalla más rápidas y el arreglo de SDL para las escenas (sección 3) |
+| `42c6066` | Guarda las fotos sin una imagen larga (sección 3) |
 
-En total: 246 archivos cambiados, 683 líneas añadidas y unas 40 200 quitadas. La mayoría de las líneas quitadas son los archivos de Android y macOS.
+En total: unos 280 archivos cambiados, unas 3300 líneas añadidas y unas 40 500 quitadas. La mayoría de las líneas quitadas son los archivos de Android y macOS.
